@@ -18,8 +18,8 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | FW-9 | D14 breathes by default: TIM15_CH1 PWM on PB14 at 1 kHz through embedded_bedrock's `bedrock_led`; `led_on` / `led_off` hold it solid; `leds` (mode, brightness, identify); embassy's time driver named explicitly (TIM4) so TIM15 stays free | 🧪 | `firmware/src/led.rs`, `src/ww/leds.rs` |
 | FW-10 | Shared clock steered by the host (`clock`, `ww_timebase::Clock` through `bedrock_sync`'s ClockServer, U32 µs); breath and blink aligned to shared time, so boards on PCs with NTP breathe in phase | 🧪 | `firmware/src/sync.rs`, `src/ww/clock.rs` |
 | FW-11 | `pins`: `ww_pin_diag::PinDiag` on the 27 pins the board map marks free, named as there; analog until a host sets or reads a pin, back to analog on `release_all`, on a disconnect and when the host goes silent; `#[claim(exclusive)]` | 🧪 | `firmware/src/pins.rs`; the list is checked against the pin table by `cannify_micro_client/tests/board_pins.rs` |
-| FW-12 | The API over CAN as well (FDCAN1, classic frames, `wire_weaver_can_mcan`): a second server beside USB with the same state; node id and bit rate from the settings (default node 16, 1 Mbit/s); the log stream stays on USB | 🧪 | `firmware/src/can.rs`, `src/ww.rs`; a stalled CAN send stalls USB too until wire_weaver's send timeout (0.14.0) |
-| FW-13 | A Chorus node on the CAN bus (`ww_device`'s `chorus`): in the group `lamps`, so one bus write sets D14 on every board; discovery (heartbeat every second, roll call, node id and bit rate from a host or the allocator, applied at once and kept in the settings) | 🧪 | `firmware/src/chorus.rs`, `docs/add-your-own-function.md`; needs wire_weaver 0.14.0 |
+| FW-12 | The API over CAN as well (FDCAN1, classic frames, `wire_weaver_can_mcan`): a second server beside USB with the same state; node id and bit rate from the settings (default node 16, 1 Mbit/s); the log stream stays on USB | ✅ | `firmware/src/can.rs`, `src/ww.rs`; a stalled CAN send holds USB up for at most 100 ms, then the CAN link drops; bench: B129A with a B135B, 1 Mbit/s, 21 Dec 2026 |
+| FW-13 | A Chorus node on the CAN bus (`ww_device`'s `chorus`): in the group `lamps`, so one bus write sets D14 on every board; discovery (heartbeat every second, roll call, node id and bit rate from a host or the allocator, applied at once and kept in the settings) | ✅ | `firmware/src/chorus.rs`, `docs/add-your-own-function.md`; bench: roll call, group write, node id and bit rate changes, 21 Dec 2026 |
 
 ## API: `cannify_micro_api`
 
@@ -29,8 +29,8 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | API-2 | Device contract: `FirmwareInfo` (name, version, commit, build time, build id), `LastReset`, `UserInfo` label | 🧪 | WireWeaver stdlib traits |
 | API-3 | `leds: ww_indication::Indication` (mode, brightness, identify); `led_on` / `led_off` are solid on / off | 🧪 | |
 | API-4 | `clock: ww_timebase::Clock` (local time, a host's steer points onto UTC, `host_sync`) | 🧪 | |
-| API-5 | `device.settings.can_node_id` and `can_bit_rate` (`CanBitRate`: 125 kbit/s to 1 Mbit/s), taken at the next boot | 🧪 | since wire w1.1 |
-| API-6 | The bus API `cannify_micro_bus_api::CannifyMicroBus`: the role `leds` (`ww_indication::Indication`) and the group `lamps` of up to 8 boards | 🧪 | its own crate and snapshots |
+| API-5 | `device.settings.can_node_id` and `can_bit_rate` (`CanBitRate`: 125 kbit/s to 1 Mbit/s), taken at the next boot | ✅ | since wire w1.1 |
+| API-6 | The bus API `cannify_micro_bus_api::CannifyMicroBus`: the role `leds` (`ww_indication::Indication`) and the group `lamps` of up to 8 boards | ✅ | its own crate and snapshots |
 
 ## HOST: client library and command line
 
