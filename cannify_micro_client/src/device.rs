@@ -106,9 +106,13 @@ impl Cannify {
                 StreamEvent::Gap {
                     at, units, cause, ..
                 } => order.push(at, units, Piece::Lost(format!("{cause:?}"))),
-                StreamEvent::Resumed { cursor, ended, .. } => {
+                StreamEvent::Resumed { cursor, session } => {
                     // a new session (the board rebooted) counts from 0, the decoder starts afresh
-                    let next = if ended.is_some() { 0 } else { cursor.pos.0 };
+                    let next = if session.ended.is_some() {
+                        0
+                    } else {
+                        cursor.pos.0
+                    };
                     order = InOrder::starting_at(next);
                     decoder = table.new_stream_decoder();
                     continue;

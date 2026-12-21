@@ -1,0 +1,10 @@
+# The files of this api_snapshots/ directory with their SHA-256, written by `ww api save`.
+# Codegen includes this file, so a snapshot added here rebuilds the crates that read the directory.
+# `ww api check` fails when it doesn't match the files: run `ww api save` again rather than editing it.
+index_format = 1
+
+[files]
+"cannify_micro_api_0_1_0.ron" = "7a0c6ad1fe9d053c13d7e738d918ab9b874cfcb849694406e82d9a95f8753202"
+"cannify_micro_api_0_2_0.ron" = "c03c2eef711e1de0da3b5df63523a6f79810e15cf0939579db6ef2a72bbc63c2"
+"cannify_micro_api_0_3_0.ron" = "3c2bbb0a21bf8fcce7913e513c0f8ad313c8a6f5dccd691579805a47d782e16a"
+"cannify_micro_api_0_3_1.ron" = "7e9d58a3e79d917f0410652ac65d28bb405befe4f56d97eda334f65e7258865f"

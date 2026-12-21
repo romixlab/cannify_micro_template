@@ -98,7 +98,7 @@ impl ServerState {
         let Some(ms) = to_ms(&duration) else {
             return Ready(Err(CommonError::InvalidArgument {
                 arg: 0.into(),
-                reason: MaxLen::new_unchecked("not an integer number of s, ms or us"),
+                reason: Detail::text("not an integer number of s, ms or us"),
             }));
         };
         led::identify(self.leds.identify.start(now, ms));

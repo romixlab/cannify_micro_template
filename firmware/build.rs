@@ -16,5 +16,5 @@ fn main() {
     println!("cargo:rustc-link-arg=--build-id=sha1");
 
     // Name, version, git commit and build time for ww_firmware_info::firmware_summary!() (FirmwareInfo in src/ww.rs)
-    ww_firmware_info::build::emit();
+    ww_firmware_info::build::emit(std::io::stdout().lock()).unwrap();
 }

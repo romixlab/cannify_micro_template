@@ -306,7 +306,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         Cmd::Info => {
             let board = connect(&cli).await?;
             let info = board.info();
-            println!("{BOLD}API{BOLD:#}        {}", api_line(info));
+            println!("{BOLD}API{BOLD:#}        {}", api_line(&info));
             let fw = board.firmware().await?;
             println!("{BOLD}firmware{BOLD:#}   {}", firmware_line(&fw));
             match board.build_id().await {

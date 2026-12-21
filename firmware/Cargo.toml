@@ -3,6 +3,11 @@ name = "cannify_micro"
 version = "0.1.0"
 edition = "2024"
 
+[package.metadata.wire_weaver]
+# the wire version of the settings record (src/settings.rs): a stored type comes from a crate on w1.0 or later, so
+# #[derive(Settings)] does not compile a group on w0 or without one
+wire = "w1.0"
+
 # standalone crate: keeps an enclosing Cargo workspace from claiming it
 [workspace]
 

@@ -18,8 +18,9 @@ use embassy_futures::select::{Either3, select3};
 use embassy_stm32::{Peri, bind_interrupts, peripherals, usb};
 use embassy_time::{Instant, Timer};
 use static_cell::StaticCell;
+use wire_weaver::api_id::{USB_STRING_MAX_CHARS, with_label};
 use wire_weaver::prelude::*;
-use wire_weaver::{MessageSink, WireWeaverAsyncApiBackend};
+use wire_weaver::{CallContext, EventQueue, NoopRawMutex, WireWeaverAsyncApiBackend};
 use wire_weaver_usb_embassy::ww_device::LinkEvent;
 use wire_weaver_usb_embassy::{LinkConfig, UsbBuffers, UsbDevice, UsbServer, UsbTimings, usb_init};
 use ww_pin_diag::{Level, PinDiagError, PointState, TestPoint};
@@ -30,7 +31,7 @@ use ww_uid::{UidKind, UidSource, UniqueId};
 const MAX_MESSAGE_LEN: usize = 1024;
 
 /// Biggest item of a reliable stream: `device.log.frames`' `DefmtFrames` (512 B of frames and its length).
-const STREAM_BUF_LEN: usize = ww_log::MAX_FRAMES_LEN + 16;
+const STREAM_BUF_LEN: usize = ww_log::MAX_FRAMES_LEN.get() as usize + 16;
 /// Bytes of stream items sent per turn of the server task (at least one event), so requests keep being served.
 const STREAM_BUDGET: usize = 2048;
 
@@ -188,15 +189,18 @@ mod server_impl {
 
 impl WireWeaverAsyncApiBackend for ServerState {
     type Medium = ();
+    type Lock = NoopRawMutex;
 
     async fn process_bytes<'a>(
         &mut self,
-        out: &mut EventWriter<'_, impl MessageSink>,
+        origin: &CallContext,
+        out: &mut EventQueue<'_, Self::Lock>,
         medium: (),
         data: &[u8],
         scratch: &'a mut [u8],
     ) -> Result<&'a [u8], shrink_wrap::Error> {
-        self.process_request_bytes(data, scratch, out, medium).await
+        self.process_request_from(origin, data, scratch, out, medium)
+            .await
     }
 
     fn version(&self) -> FullVersion<'_> {
@@ -213,6 +217,9 @@ fn link_config() -> LinkConfig<'static> {
         ww_client_server::COMPACT_VERSION,
     )
 }
+
+/// The USB interface string: `server_impl::API_ID` and the stored label, built once at boot ([start])
+static API_ID_BUF: StaticCell<[u8; USB_STRING_MAX_CHARS]> = StaticCell::new();
 
 bind_interrupts!(struct Irqs {
     USB_UCPD1_2 => usb::InterruptHandler<peripherals::USB>;
@@ -232,14 +239,19 @@ pub fn usb_driver(
 }
 
 pub fn start(spawner: Spawner, driver: UsbDriver, state: ServerState) {
-    // server_impl::API_ID is reported in a USB string descriptor, `ww list` shows it without opening the device.
-    // A user label (e.g. loaded from flash) can be added with wire_weaver::api_id::with_label().
+    // `ww list` shows this string without opening the device: the API and the label stored in flash. The host reads it
+    // when the device enumerates, so a label set later shows after the next boot.
+    let api_id = with_label(
+        server_impl::API_ID,
+        &state.settings.get().label,
+        API_ID_BUF.init([0; USB_STRING_MAX_CHARS]),
+    );
     let (usb, server) = usb_init(
         driver,
         USB_BUFFERS.init(UsbBuffers::default()),
         UsbTimings::fs_higher_speed(),
         link_config(),
-        server_impl::API_ID,
+        api_id,
         |config| {
             // VID:PID is c0de:cafe; usb_init_with_ids() takes others ([usb] vid / pid in the board preset)
             config.product = Some("cannify_micro");
@@ -274,7 +286,7 @@ async fn server_task(mut server: UsbServer<'static, UsbDriver>, mut state: Serve
             Either3::First(ready) => {
                 if let Some(event) = server.handle(ready, &mut state).await {
                     info!("{:?}", event);
-                    if matches!(event, LinkEvent::Down(_)) {
+                    if matches!(event.event, LinkEvent::Down(_)) {
                         state.log_frames.detach();
                         // a host that disconnects or goes silent gives the pins back too
                         if state.pins.release_all() {

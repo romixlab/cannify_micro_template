@@ -14,7 +14,7 @@ use ww_log::DefmtInfo;
 use ww_pin_diag::Point;
 use ww_settings::shrink_wrap::ArrayString;
 use ww_uid::UniqueId;
-use ww_user_info::{Bytes, MAX_NAME_LEN, NameMax, NotesMax, UserInfoCaps, UserInfoError};
+use ww_user_info::{MAX_NAME_LEN, NameMax, NotesMax, UserInfoCaps, UserInfoError};
 
 /// Product name of `device.board` and `device.dfu.node`.
 const PRODUCT: &str = "B129A CANnify Micro HV Pico-Lock";
@@ -46,17 +46,16 @@ impl ServerState {
 }
 
 // ww_user_info::UserInfo at device.label: the name a user gives this unit. A write is in flash before the call
-// answers, and the flash is written only when the name changed.
+// answers, and the flash is written only when the name changed. The USB interface
+// string (`start` in ww.rs) has it from the next boot on.
 impl ServerState {
     pub(super) async fn set_device_label_name(
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
-        value: MaxLen<&'_ str, MAX_NAME_LEN>,
+        value: MaxLen<&'_ str, { MAX_NAME_LEN.get() as usize }>,
     ) -> SetResult<Error<'_, UserInfoError>> {
         let Ok(label) = ArrayString::try_from(*value) else {
-            return SetError(Error::Api(UserInfoError::TooLong {
-                max: Bytes::new(MAX_NAME_LEN as u16),
-            }));
+            return SetError(Error::Api(UserInfoError::TooLong { max: MAX_NAME_LEN }));
         };
         self.settings.set(|s| s.label = label);
         match self.persist_settings().await {
@@ -68,7 +67,7 @@ impl ServerState {
     pub(super) async fn get_device_label_name(
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
-    ) -> GetResult<MaxLen<&'_ str, MAX_NAME_LEN>, Error<'_, UserInfoError>> {
+    ) -> GetResult<MaxLen<&'_ str, { MAX_NAME_LEN.get() as usize }>, Error<'_, UserInfoError>> {
         Value(MaxLen::new_unchecked(self.settings.get().label.as_str()))
     }
 }
@@ -245,7 +244,9 @@ impl super::server_impl::CannifyMicroApiConsts for ServerState {
         ww_firmware_info::firmware_summary!();
 
     // GNU build id, kept in flash by memory.x: a host finds this firmware's ELF by it
-    fn device_firmware_build_id(&self) -> MaxLen<RefVec<'_, u8>, BUILD_ID_MAX_LEN> {
+    fn device_firmware_build_id(
+        &self,
+    ) -> MaxLen<RefVec<'_, u8>, { BUILD_ID_MAX_LEN.get() as usize }> {
         MaxLen::new_unchecked(RefVec::new_bytes(ww_firmware_info::build_id()))
     }
 
@@ -269,7 +270,7 @@ impl super::server_impl::CannifyMicroApiConsts for ServerState {
 
     // kept in the settings store, no room for notes (`omit` in ww.rs)
     const DEVICE_LABEL_CAPABILITIES: UserInfoCaps = UserInfoCaps {
-        name_max: NameMax::bounded(MAX_NAME_LEN as u8),
+        name_max: NameMax::bounded(MAX_NAME_LEN.get() as u8),
         notes_max: NotesMax::bounded(0),
         persistent: true,
     };

@@ -30,7 +30,7 @@ use std::time::Duration;
 use wire_weaver::prelude::DeserializeShrinkWrapOwned;
 use wire_weaver::shrink_wrap::MaxLen;
 use wire_weaver_client::{
-    CallError, Commander, DynClient, PreparedCall, PreparedRead, PreparedWrite,
+    CallError, Commander, DynClient, PreparedCall, PreparedRead, PreparedWrite, UsbId,
 };
 
 pub use wire_weaver_client::{ClientConfig, DeviceApiInfo, WwClient};
@@ -38,7 +38,7 @@ pub use ww_firmware_info::{FirmwareSummaryOwned, ResetRecordOwned};
 pub use ww_user_info::UserInfoError;
 
 /// Longest label the firmware keeps (`UserInfo::CAPABILITIES`).
-pub const MAX_LABEL_LEN: usize = ww_user_info::MAX_NAME_LEN;
+pub const MAX_LABEL_LEN: usize = ww_user_info::MAX_NAME_LEN.get() as usize;
 
 /// Errors of the typed methods.
 #[derive(Debug, thiserror::Error)]
@@ -140,7 +140,7 @@ mod generated {
 
 impl WwClient for CannifyClient {
     fn default_config() -> ClientConfig {
-        ClientConfig::new().usb_vid_pid(USB_ID.0, USB_ID.1)
+        ClientConfig::new().usb_id(UsbId::new(USB_ID.0, USB_ID.1))
     }
 
     fn try_from_cmd(cmd: Commander) -> Result<Self, wire_weaver_client::Error> {
@@ -352,7 +352,7 @@ impl Cannify {
     /// Connects to the board on USB (the only one attached, with `Usb::default()`).
     pub async fn connect(usb: &Usb) -> Result<Self> {
         let raw = CannifyClient::config(|c| {
-            let c = c.usb_vid_pid(usb.vid_pid.0, usb.vid_pid.1);
+            let c = c.usb_id(UsbId::new(usb.vid_pid.0, usb.vid_pid.1));
             match &usb.serial {
                 Some(serial) => c.serial_contains(serial.clone()),
                 None => c,
@@ -376,7 +376,7 @@ impl Cannify {
     }
 
     /// The API, link and protocol versions the board reported when connecting.
-    pub fn info(&self) -> &DeviceApiInfo {
+    pub fn info(&self) -> DeviceApiInfo {
         self.raw.cmd.info()
     }
 

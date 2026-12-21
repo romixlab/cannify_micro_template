@@ -106,7 +106,7 @@ impl ServerState {
         _t: DateTime,
     ) -> RpcResult<Result<(), CommonError<'_>>> {
         Ready(Err(CommonError::WrongState {
-            reason: MaxLen::new_unchecked("no sync line, never a master"),
+            reason: Detail::text("no sync line, never a master"),
         }))
     }
 

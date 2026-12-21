@@ -35,7 +35,7 @@ ww_date_time = { git = "https://github.com/vhrdtech/ww_base", features = ["std"]
 ww_si = { git = "https://github.com/vhrdtech/ww_base", features = ["std", "time"] }
 # counters, the stored log and the bug report decoded with the firmware's ELF, as `ww report` does
 ww_report = { git = "https://github.com/vhrdtech/ww_stdlib" }
-cnt_core = "0.5" # finds the firmware's ELF by its build id, the same as ww_report
+cnt_core = { version = "0.5.4", git = "https://github.com/romixlab/cnt" } # finds the firmware's ELF by its build id, the same as ww_report (by git as ww_report takes it: one cnt_core)
 defmt-decoder = "1.1" # the log, followed live
 ww_pin_diag = { git = "https://github.com/vhrdtech/ww_stdlib", features = ["std"] }
 ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", features = ["std"] }

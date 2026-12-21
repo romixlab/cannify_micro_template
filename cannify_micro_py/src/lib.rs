@@ -82,7 +82,7 @@ impl Device {
 
     /// API name and version the board reported.
     fn api(&self) -> PyResult<String> {
-        Ok(api_line(self.cannify()?.info()))
+        Ok(api_line(&self.cannify()?.info()))
     }
 
     /// Switch the user LED (D14) on.
@@ -376,7 +376,7 @@ impl Device {
 
     fn __repr__(&self) -> String {
         match &self.board {
-            Some(b) => format!("Device({})", api_line(b.info())),
+            Some(b) => format!("Device({})", api_line(&b.info())),
             None => "Device(disconnected)".to_string(),
         }
     }

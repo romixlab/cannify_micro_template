@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- WireWeaver 0.13.0, ww_stdlib 0.15.0 and embedded_bedrock 0.12.0; `cannify_micro_api` 0.3.1 names each item's effect.
+
 ## [0.2.0] - 2026-11-18
 
 ### Changed
