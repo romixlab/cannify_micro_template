@@ -3,12 +3,12 @@
 # ///
 """Give the template project your own name: `just rename my_board [short]` or `uv run scripts/rename.py my_board`.
 
-Renames the crates and their directories (`cannify_micro_api` -> `my_board_api`, ...), the API trait
-(`CannifyMicroApi` -> `MyBoardApi`), the generated GID constant, the Python module, the command line binary (`cannify`
+Renames the crates and their directories (`cannify_micro_api` -> `my_board_api`, ...), the API traits
+(`CannifyMicroApi` -> `MyBoardApi`, the bus API's `CannifyMicroBus` -> `MyBoardBus`), the generated constants, the Python module, the command line binary (`cannify`
 -> SHORT, the new name itself when SHORT is left out) and its environment variables (`CANNIFY_PROBE` -> `MY_BOARD_PROBE`).
-The API snapshots in `cannify_micro_api/api_snapshots/` describe the template's API crate, not the renamed one: they
-are removed, and the renamed crate's first snapshot is saved with `ww api save` (or left to `just api-save`, which
-the renamed crate's test now requires before it passes).
+The API snapshots in `cannify_micro_api/api_snapshots/` and `cannify_micro_bus_api/api_snapshots/` describe the
+template's API crates, not the renamed ones: they are removed, and the renamed crates' first snapshots are saved with
+`ww api save` (or left to `just api-save`, which the renamed crates' tests now require before they pass).
 Prose that names the board ("CANnify Micro", the chip, the LED pin) stays: it is listed at the end for a look.
 Run it once, in a clean checkout, before changing anything else.
 """
@@ -21,6 +21,8 @@ from pathlib import Path
 
 OLD = "cannify_micro"
 OLD_API = "cannify_micro_api"
+OLD_BUS_API = "cannify_micro_bus_api"
+API_CRATES = (OLD_API, OLD_BUS_API)
 OLD_SHORT = "cannify"
 SKIP_DIRS = {".git", "target", ".venv", "__pycache__"}
 TEXT_SUFFIXES = {".rs", ".toml", ".lock", ".md", ".py", ".json", ".yml", ".yaml", ".x", ""}
@@ -39,8 +41,9 @@ def upper_snake(snake: str) -> str:
 def replacements(new: str, short: str) -> list[tuple[str, str]]:
     # longest and most specific first, so a shorter pattern never eats a longer one
     return [
-        (upper_snake(OLD_API), upper_snake(OLD_API.replace(OLD, new))),
-        (pascal(OLD_API), pascal(OLD_API.replace(OLD, new))),
+        # the API traits and their generated constants: `CannifyMicroApi`, `CannifyMicroBus`, `CANNIFY_MICRO_API_...`
+        (upper_snake(OLD), upper_snake(new)),
+        (pascal(OLD), pascal(new)),
         (OLD, new),
         (OLD_SHORT.upper() + "_", short.upper() + "_"),
         (OLD_SHORT, short),
@@ -59,8 +62,9 @@ def main() -> int:
             return 2
     root = Path(__file__).resolve().parent.parent
     pairs = replacements(new, short)
-    for snapshot in sorted((root / OLD_API / "api_snapshots").glob(f"{OLD_API}_*.ron")):
-        snapshot.unlink()
+    for crate in API_CRATES:
+        for snapshot in sorted((root / crate / "api_snapshots").glob(f"{crate}_*.ron")):
+            snapshot.unlink()
     changed_files = 0
     for path in sorted(root.rglob("*")):
         if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
@@ -83,9 +87,9 @@ def main() -> int:
             continue
         path.rename(path.with_name(path.name.replace(OLD, new)))
         renamed += 1
-    api_crate = OLD_API.replace(OLD, new)
     if shutil.which("ww"):
-        subprocess.run(["ww", "api", "save", api_crate], cwd=root, check=False)
+        for crate in API_CRATES:
+            subprocess.run(["ww", "api", "save", crate.replace(OLD, new)], cwd=root, check=False)
     else:
         print("ww is not installed (just setup installs it): record the API with `just api-save` before committing")
     print(f"{changed_files} files edited, {renamed} paths renamed: {OLD} -> {new}, {OLD_SHORT} -> {short}")

@@ -9,6 +9,8 @@ All notable changes to this project are documented here. The format follows
 
 - The firmware serves its API over CAN too, node 16 at 1 Mbit/s by default (FW-12).
 - `device.settings.can_node_id` and `can_bit_rate`, on wire `w1.1` (API-5).
+- The board is a Chorus node with discovery; one bus write to `lamps` sets every board's LED (FW-13).
+- The bus API crate `cannify_micro_bus_api` and the guide `docs/add-your-own-function.md` (API-6).
 
 ### Changed
 

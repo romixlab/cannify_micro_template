@@ -1,0 +1,47 @@
+// cannify_micro_bus_api 0.1.0 traits and types, saved by `ww api save`.
+// Do not edit, bump the crate version and save a new snapshot instead.
+// shrink_wrap sha256: 474cc0c4246ab964ad25d74c56d62e7beed05d02b4e26df0cdd0264ce7910300
+(magic: 2837124336, ww_self_version: (major: 0, minor: 16, patch: 0), root: (docs: [
+    "WireWeaver bus API of the cannify_micro boards on one CAN bus (Chorus), served by `../firmware/src/chorus.rs`.",
+    "",
+    "A bus API names what the nodes of one bus share: the roles, which are traits with an id in the `ww_global` ledger,",
+    "the groups of nodes and the sync points. A request on the bus names a role by that id, so every node answers it",
+    "with the handlers of its own API. The crate name and version identify the bus API on the wire, as for the",
+    "device\'s API: bump the version with every change and keep groups and sync points append-only.",
+], crate_idx: 0, trait_name: "cannify_micro_bus_api", items: [
+    (id: 0, kind: Trait(trait_idx: 0, omitted: None), multiplicity: Flat, since: None, ident: "CannifyMicroBus", docs: [], optional: None, meta: None, identity: None),
+], compact_id: None, meta: None), types: [], traits: [
+    InLine(level: (docs: [
+        "The bus of the cannify_micro boards.",
+    ], crate_idx: 0, trait_name: "CannifyMicroBus", items: [
+        (id: 0, kind: Trait(trait_idx: 1, omitted: None), multiplicity: Flat, since: None, ident: "leds", docs: [
+            "Every board\'s indication (D14), reached by `ww_indication::Indication`\'s id.",
+        ], optional: None, meta: None, identity: None),
+    ], compact_id: None, meta: Some((claim: None, shares: [], labels: [], effects: (64), track: None, staged: false))), crate_idx: 0),
+    SkippedFullVersion(crate_idx: 1, trait_name: "Indication", signature: [
+        226,
+        249,
+        117,
+        144,
+        19,
+        117,
+        146,
+        130,
+        22,
+        74,
+        76,
+        166,
+        131,
+        221,
+        227,
+        74,
+    ]),
+], ext_crates: [
+    (crate_id: "cannify_micro_bus_api", version: (major: 0, minor: 1, patch: 0, pre: None, build: None)),
+    (crate_id: "ww_indication", version: (major: 0, minor: 1, patch: 1, pre: None, build: None)),
+], root_omitted: None, wire: Some((line: 1, revision: 0)), ext_wire: Some([
+    Some((line: 1, revision: 0)),
+    Some((line: 2, revision: 0)),
+]), settings: None, moved_types: None, detail: None, short_name: None, bus: Some((groups: [
+    (ident: "lamps", docs: "Boards whose LEDs follow one command: a write of `mode` to the group sets them all.", role: 0, count: 1, members: 8),
+], sync_points: [])))

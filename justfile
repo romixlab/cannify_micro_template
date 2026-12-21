@@ -31,15 +31,15 @@ hooks *args:
 test *flags:
     cargo test --workspace --locked {{flags}}
 
-# Compare the API crate with its snapshots in cannify_micro_api/api_snapshots/: fails without a snapshot of the current
-# version or on a change without the version bump it needs, and says which version to put into cannify_micro_api/Cargo.toml
-# (also part of `just test`)
+# Compare the API crates with their snapshots in api_snapshots/ (the device's API and the bus API): fails without a
+# snapshot of the current version or on a change without the version bump it needs, and says which version to put into
+# the crate's Cargo.toml (also part of `just test`)
 api-check:
-    cargo test -p cannify_micro_api --test evolution
+    cargo test -p cannify_micro_api -p cannify_micro_bus_api --test evolution
 
 # Save (or refresh) the current version's snapshot; refuses a version not bumped enough. Commit api_snapshots/ with it
 api-save:
-    cargo test -p cannify_micro_api --test evolution --config "env.WW_API_SAVE.value='1'" -- --nocapture
+    cargo test -p cannify_micro_api -p cannify_micro_bus_api --test evolution --config "env.WW_API_SAVE.value='1'" -- --nocapture
 
 # Format check and clippy for the host workspace and the firmware; the firmware's release build must fit
 lint:

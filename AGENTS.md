@@ -11,6 +11,8 @@ workspace: it builds for `thumbv6m-none-eabi` with its own `.cargo/config.toml` 
 
 - `cannify_micro_api/` — the API trait, shared by the firmware and the hosts (a workspace member and the firmware's
   path dependency).
+- `cannify_micro_bus_api/` — the bus API (`CannifyMicroBus`, Chorus): the roles and groups the boards of one CAN bus
+  share; `firmware/src/chorus.rs` is the node. `docs/add-your-own-function.md` explains it to a user.
 - `cannify_micro_client/` — the library: the generated WireWeaver client (`CannifyClient`) and the typed `Cannify` on
   top with one `Error`. Everything that talks to the board lives here; the CLI and the Python module only parse and
   print.
@@ -44,7 +46,7 @@ just py / just py-example / just test-py
 
 - Adding to the API: trait first (`cannify_micro_api`), then the firmware (`firmware/src/ww.rs`), then a typed
   method in the client, then the CLI and Python. Bump the API crate's version: `just api-check` (also in `just test`,
-  CI and `.githooks/pre-commit`) compares it with `cannify_micro_api/api_snapshots/` and names the bump a change needs;
+  CI and `.githooks/pre-commit`) compares both API crates with their `api_snapshots/` and names the bump a change needs;
   `just api-save` saves (or refreshes) the current version's snapshot. Never edit or re-save a committed snapshot
   of a released version to make the check pass; bump the version instead.
 - Conventional Commits with a scope: `feat(fw): ...`, `feat(client): ...`, `feat(cli): ...`, `feat(py): ...`,

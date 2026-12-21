@@ -206,7 +206,14 @@ from the PC's).
 
 The firmware serves the same API over CAN as over USB: one state, two links. On CAN it is node 16 at 1 Mbit/s with
 classic frames, unless the settings say otherwise (`cannify settings can-node-id`, `can-bit-rate`). A new node id or
-bit rate takes effect at the next boot. The log stream is sent over USB only, and the CAN link refuses to open it.
+bit rate from the settings takes effect at the next boot. The log stream is sent over USB only, and the CAN link
+refuses to open it.
+
+The board is also a node of WireWeaver's Chorus bus layer, which reaches a group of boards with one request. Every
+board is in the group `lamps`, so one write of `mode` to `lamps` sets the LED of every board on the bus. The board
+sends a heartbeat every second and answers a host's roll call. A node id or bit rate that a host gives it this way
+takes effect at once, and the settings keep it. [Add your own function](docs/add-your-own-function.md) shows how the
+bus API works and how to add a function to it.
 
 The board has no bus terminator, so the bus needs 120 Ω at each end. A PC reaches the node through a SocketCAN
 interface or a gs_usb adapter, as WireWeaver's

@@ -2,7 +2,7 @@
 # (firmware/) is a standalone crate for thumbv6m-none-eabi: build it from its own directory (or `just run`).
 [workspace]
 resolver = "3"
-members = ["cannify_micro_api", "cannify_micro_client", "cannify_micro_cli", "cannify_micro_py"]
+members = ["cannify_micro_api", "cannify_micro_bus_api", "cannify_micro_client", "cannify_micro_cli", "cannify_micro_py"]
 exclude = ["firmware"]
 
 [workspace.package]
@@ -49,4 +49,3 @@ indicatif = "0.18"
 pyo3 = "0.29"
 thiserror = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "macros", "signal"] }
-

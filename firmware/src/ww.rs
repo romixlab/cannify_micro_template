@@ -193,6 +193,8 @@ mod server_impl {
         // left out: the optional build record, the board's reworks list, label notes (no room in the settings),
         // counters.watch (a host polls `read` over USB)
         medium = "super::Medium",
+        // the bus API this server also serves over CAN (src/chorus.rs): its roles, found in this API by their ids
+        chorus = cannify_micro_bus_api::CannifyMicroBus,
         omit = [
             "device.firmware.BUILD_RECORD",
             "device.board.REWORKS",
@@ -222,6 +224,19 @@ impl WireWeaverAsyncApiBackend for ServerState {
     fn version(&self) -> FullVersion<'_> {
         cannify_micro_api::CANNIFY_MICRO_API_FULL_GID
     }
+}
+
+/// The API's hash without doc strings, which a host compares with the ones it knows.
+pub fn api_hash() -> &'static [u8] {
+    match server_impl::api_hash().no_docs.hash {
+        RefVec::Slice { slice } => slice,
+        RefVec::Buf { .. } => defmt::unreachable!("the generated hash is a constant"),
+    }
+}
+
+/// This firmware's version, from its Cargo.toml.
+pub fn firmware_version() -> ww_version::Version<'static> {
+    <ServerState as server_impl::CannifyMicroApiConsts>::DEVICE_FIRMWARE_FIRMWARE.version
 }
 
 fn link_config() -> LinkConfig<'static> {
@@ -299,14 +314,14 @@ async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) {
     usb.run().await;
 }
 
-/// Serves requests over USB and over CAN with one [ServerState]; every [PUMP_PERIOD](crate::log::PUMP_PERIOD) moves
+/// Serves requests over USB and over CAN (point-to-point and on the bus) with one [ServerState]; every [PUMP_PERIOD](crate::log::PUMP_PERIOD) moves
 /// the defmt log into its store (src/log.rs) and sends what the log stream has to a USB host that opened it; writes
 /// the settings once they settle, also while no host is connected (a change made just before it left still reaches
 /// the flash). The log stays in its store while no USB host is connected, a host that comes back resumes it.
 #[embassy_executor::task]
 async fn server_task(
     mut usb: UsbServer<'static, UsbDriver, Medium>,
-    can: &'static mut crate::can::CanServer,
+    mut can: crate::can::CanLink,
     mut state: ServerState,
 ) {
     let mut stream_buf = [0u8; STREAM_BUF_LEN];
@@ -314,7 +329,7 @@ async fn server_task(
     loop {
         match select4(
             usb.wait(),
-            can.wait(),
+            can.server.wait(),
             Timer::at(next_pump),
             Timer::at(state.settings.due_at()),
         )
@@ -330,11 +345,18 @@ async fn server_task(
                 }
             }
             Either4::Second(ready) => {
-                if let Some(event) = can.handle(ready, &mut state).await {
+                if let Some(event) = can.server.handle(ready, &mut state).await {
                     info!("can: {:?}", event);
                     if matches!(event.event, LinkEvent::Down(_)) {
                         state.release_pins();
                     }
+                }
+                // a node id or bit rate from discovery (src/chorus.rs): kept, and the controller set up for it
+                while let Some(event) = can.server.bus_mut().take_event() {
+                    crate::chorus::apply(event, &mut state.settings);
+                    let own = crate::chorus::own(can.server.bus_mut());
+                    can.reconfigure(own, state.settings.get().can_bit_rate)
+                        .await;
                 }
             }
             Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,

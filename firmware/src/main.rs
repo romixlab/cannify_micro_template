@@ -3,6 +3,7 @@
 
 mod boot;
 mod can;
+mod chorus;
 mod init;
 mod last_reset;
 mod led;
