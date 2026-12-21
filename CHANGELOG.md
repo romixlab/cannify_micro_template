@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
 
 - The firmware serves its API over CAN too, node 16 at 1 Mbit/s by default (FW-12).
