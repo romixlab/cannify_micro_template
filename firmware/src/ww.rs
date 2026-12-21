@@ -14,7 +14,7 @@ mod leds;
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either3, select3};
+use embassy_futures::select::{Either4, select4};
 use embassy_stm32::{Peri, bind_interrupts, peripherals, usb};
 use embassy_time::{Instant, Timer};
 use static_cell::StaticCell;
@@ -26,6 +26,16 @@ use wire_weaver_usb_embassy::{LinkConfig, UsbBuffers, UsbDevice, UsbServer, UsbT
 use ww_pin_diag::{Level, PinDiagError, PointState, TestPoint};
 use ww_si::Index;
 use ww_uid::{UidKind, UidSource, UniqueId};
+
+/// The link a request came over, in every handler's [Context]: USB and CAN serve the same API and [ServerState].
+#[derive(Copy, Clone, PartialEq, Eq, defmt::Format)]
+pub enum Medium {
+    Usb,
+    Can,
+}
+
+/// The handlers' context: `wire_weaver::Context` with the [Medium] of the request.
+type Context<'c, O> = wire_weaver::Context<'c, O, Medium>;
 
 /// Longest WireWeaver message the device accepts and can reply with (reported to the host)
 const MAX_MESSAGE_LEN: usize = 1024;
@@ -148,10 +158,15 @@ impl ServerState {
     }
 
     fn pins_release_all(&mut self, _cx: &mut Context<'_, impl EventOut>) -> RpcResult<()> {
+        self.release_pins();
+        Ready(())
+    }
+
+    /// Every pin back to analog: also when a host disconnects or goes silent.
+    fn release_pins(&mut self) {
         if self.pins.release_all() {
             info!("pins released");
         }
-        Ready(())
     }
 }
 
@@ -177,6 +192,7 @@ mod server_impl {
         const_model = "BOARD|IDS|INFO|BUILD_ID|DEFMT|POINTS=fn",
         // left out: the optional build record, the board's reworks list, label notes (no room in the settings),
         // counters.watch (a host polls `read` over USB)
+        medium = "super::Medium",
         omit = [
             "device.firmware.BUILD_RECORD",
             "device.board.REWORKS",
@@ -188,14 +204,14 @@ mod server_impl {
 }
 
 impl WireWeaverAsyncApiBackend for ServerState {
-    type Medium = ();
+    type Medium = Medium;
     type Lock = NoopRawMutex;
 
     async fn process_bytes<'a>(
         &mut self,
         origin: &CallContext,
         out: &mut EventQueue<'_, Self::Lock>,
-        medium: (),
+        medium: Medium,
         data: &[u8],
         scratch: &'a mut [u8],
     ) -> Result<&'a [u8], shrink_wrap::Error> {
@@ -238,7 +254,12 @@ pub fn usb_driver(
     usb::Driver::new(usb, Irqs, dp, dm)
 }
 
-pub fn start(spawner: Spawner, driver: UsbDriver, state: ServerState) {
+pub fn start(
+    spawner: Spawner,
+    driver: UsbDriver,
+    can: crate::can::CanPeripherals,
+    state: ServerState,
+) {
     // `ww list` shows this string without opening the device: the API and the label stored in flash. The host reads it
     // when the device enumerates, so a label set later shows after the next boot.
     let api_id = with_label(
@@ -258,8 +279,19 @@ pub fn start(spawner: Spawner, driver: UsbDriver, state: ServerState) {
             config.serial_number = Some(embassy_stm32::uid::uid_hex());
         },
     );
+    let settings = state.settings.get();
+    let can = crate::can::init(
+        can,
+        settings.can_node_id,
+        settings.can_bit_rate,
+        link_config(),
+    );
     spawner.spawn(unwrap!(usb_task(usb)));
-    spawner.spawn(unwrap!(server_task(server, state)));
+    spawner.spawn(unwrap!(server_task(
+        server.with_medium(Medium::Usb),
+        can,
+        state
+    )));
 }
 
 #[embassy_executor::task]
@@ -267,42 +299,52 @@ async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) {
     usb.run().await;
 }
 
-/// Serves requests; every [PUMP_PERIOD](crate::log::PUMP_PERIOD) moves the defmt log into its store (src/log.rs) and
-/// sends what the log stream has to a host that opened it; writes the settings once they settle, also while no host
-/// is connected (a change made just before it left still reaches the flash). The log stays in its store while no
-/// host is connected, a host that comes back resumes it.
+/// Serves requests over USB and over CAN with one [ServerState]; every [PUMP_PERIOD](crate::log::PUMP_PERIOD) moves
+/// the defmt log into its store (src/log.rs) and sends what the log stream has to a USB host that opened it; writes
+/// the settings once they settle, also while no host is connected (a change made just before it left still reaches
+/// the flash). The log stays in its store while no USB host is connected, a host that comes back resumes it.
 #[embassy_executor::task]
-async fn server_task(mut server: UsbServer<'static, UsbDriver>, mut state: ServerState) {
+async fn server_task(
+    mut usb: UsbServer<'static, UsbDriver, Medium>,
+    can: &'static mut crate::can::CanServer,
+    mut state: ServerState,
+) {
     let mut stream_buf = [0u8; STREAM_BUF_LEN];
     let mut next_pump = Instant::now() + crate::log::PUMP_PERIOD;
     loop {
-        match select3(
-            server.wait(),
+        match select4(
+            usb.wait(),
+            can.wait(),
             Timer::at(next_pump),
             Timer::at(state.settings.due_at()),
         )
         .await
         {
-            Either3::First(ready) => {
-                if let Some(event) = server.handle(ready, &mut state).await {
-                    info!("{:?}", event);
+            Either4::First(ready) => {
+                if let Some(event) = usb.handle(ready, &mut state).await {
+                    info!("usb: {:?}", event);
                     if matches!(event.event, LinkEvent::Down(_)) {
                         state.log_frames.detach();
-                        // a host that disconnects or goes silent gives the pins back too
-                        if state.pins.release_all() {
-                            info!("pins released");
-                        }
+                        state.release_pins();
                     }
                 }
             }
-            Either3::Second(()) => next_pump += crate::log::PUMP_PERIOD,
-            Either3::Third(()) => state.settings.persist_if_due().await,
+            Either4::Second(ready) => {
+                if let Some(event) = can.handle(ready, &mut state).await {
+                    info!("can: {:?}", event);
+                    if matches!(event.event, LinkEvent::Down(_)) {
+                        state.release_pins();
+                    }
+                }
+            }
+            Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,
+            Either4::Fourth(()) => state.settings.persist_if_due().await,
         }
         crate::log::pump(&mut state.log_frames).await;
-        if server.is_up()
+        if usb.is_up()
             && state
                 .poll_streams(
-                    &mut server.sink(),
+                    &mut usb.sink(),
                     Instant::now().as_millis(),
                     &mut stream_buf,
                     STREAM_BUDGET,

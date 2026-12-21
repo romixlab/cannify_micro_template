@@ -3,6 +3,7 @@
 //! WireWeaver client steers on its own, about once a second while connected. No sync line (`ClockServer::NO_LINE`:
 //! `configure_sync` answers `Unsupported`, `set_time_of_day` `WrongState`).
 
+use super::Context;
 use super::ServerState;
 use crate::sync::SYNC;
 use bedrock_sync::clock::ClockServer;

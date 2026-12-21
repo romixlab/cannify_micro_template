@@ -54,7 +54,8 @@ CC lines pulled up), U7 routes SWD to the connector's SBU pins instead.
 
 **CAN:** FDCAN1 TX on PD1, RX on **PB8** (the board's CubeMX file says PD0: the schematic and the board have PB8),
 the transceiver's STB on PC13: low for normal mode, high or floating leaves it in standby, and there is no resistor
-on it. The clock tree runs the FDCAN kernel from the 12 MHz crystal. The firmware does not drive CAN yet.
+on it. The clock tree runs the FDCAN kernel from the 12 MHz crystal. The firmware serves its API over CAN as well as
+over USB, see [CAN](#can).
 
 **D14, the user LED:** blue, PB14 drives it through R27 (1k69), high lights it. PB14 is `TIM15_CH1` (alternate
 function 5, STM32G0B1xx datasheet DS13560), so a PWM breathes it. The board has no button and no power LED.
@@ -130,9 +131,11 @@ cannify counters         # every cnt counter, RAM and backup registers
 cannify counters --reset ram
 cannify log              # the defmt log the board keeps, decoded; the board keeps it as it is
 cannify log -f           # then every new line as it is logged, until Ctrl-C
-cannify settings show    # led-at-boot
+cannify settings show    # led-at-boot, can-node-id, can-bit-rate
 cannify settings led-at-boot on  # D14 lights at boot (try it: plug the USB-C cable in again)
-cannify settings reset   # every setting back to its default, the label too
+cannify settings can-node-id 17  # the node id on the CAN bus, from the next boot
+cannify settings can-bit-rate 500k  # 125k, 250k, 500k or 1m, from the next boot
+cannify settings reset   # every setting back to its default, the label and the CAN settings too
 cannify boot state       # Confirmed: the firmware is the only image
 cannify boot reboot      # reset into the firmware
 cannify dfu              # the update node: product, profile InPlace, boot state, last result
@@ -198,6 +201,17 @@ Python, `ww`), WireWeaver's clock sync measures the board's clock against the PC
 PC's UTC, read once in the middle of a round trip, so known only to within half of it), the offset the board still
 slews in, the error bound the host sent with its last steer point and the fit's rate (how far the board's clock runs
 from the PC's).
+
+## CAN
+
+The firmware serves the same API over CAN as over USB: one state, two links. On CAN it is node 16 at 1 Mbit/s with
+classic frames, unless the settings say otherwise (`cannify settings can-node-id`, `can-bit-rate`). A new node id or
+bit rate takes effect at the next boot. The log stream is sent over USB only, and the CAN link refuses to open it.
+
+The board has no bus terminator, so the bus needs 120 Ω at each end. A PC reaches the node through a SocketCAN
+interface or a gs_usb adapter, as WireWeaver's
+[CAN transport](https://github.com/vhrdtech/wire_weaver/blob/master/docs/transport/can.md) describes. Keep one
+request in flight per node: the receive FIFO of the STM32G0 holds 3 frames.
 
 ## Python
 

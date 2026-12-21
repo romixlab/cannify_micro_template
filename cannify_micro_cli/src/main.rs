@@ -13,8 +13,8 @@ use std::time::Duration;
 use anstream::println;
 use anstyle::{AnsiColor, Color, Style};
 use cannify_micro_client::{
-    BootTarget, Brightness, Cannify, CounterBuffer, Error, Mode, USB_ID, Usb, api_line, board_line,
-    clock_line, firmware_line, node_lines, reset_lines,
+    BootTarget, Brightness, CanBitRate, Cannify, CounterBuffer, Error, Mode, USB_ID, Usb, api_line,
+    board_line, clock_line, firmware_line, node_lines, reset_lines,
 };
 use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, PathCompleter, ValueCompleter};
@@ -141,8 +141,50 @@ enum SettingsCmd {
     Show,
     /// The LED after boot: on or off
     LedAtBoot { state: OnOff },
-    /// Every setting back to its default, the label too
+    /// The board's node id on the CAN bus, taken at the next boot
+    CanNodeId {
+        #[arg(value_parser = clap::value_parser!(u8).range(1..=63))]
+        id: u8,
+    },
+    /// The bit rate of the CAN bus, taken at the next boot
+    CanBitRate { rate: BitRate },
+    /// Every setting back to its default, the label and the CAN settings too
     Reset,
+}
+
+/// A CAN bit rate, classic frames
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum BitRate {
+    #[value(name = "125k")]
+    Kbps125,
+    #[value(name = "250k")]
+    Kbps250,
+    #[value(name = "500k")]
+    Kbps500,
+    #[value(name = "1m")]
+    Mbps1,
+}
+
+impl From<BitRate> for CanBitRate {
+    fn from(rate: BitRate) -> Self {
+        match rate {
+            BitRate::Kbps125 => CanBitRate::Kbps125,
+            BitRate::Kbps250 => CanBitRate::Kbps250,
+            BitRate::Kbps500 => CanBitRate::Kbps500,
+            BitRate::Mbps1 => CanBitRate::Mbps1,
+        }
+    }
+}
+
+/// How `settings show` prints a bit rate.
+fn bit_rate_name(rate: CanBitRate) -> &'static str {
+    match rate {
+        CanBitRate::Kbps125 => "125k",
+        CanBitRate::Kbps250 => "250k",
+        CanBitRate::Kbps500 => "500k",
+        CanBitRate::Mbps1 => "1m",
+        CanBitRate::Newer(_) => "newer than this program",
+    }
 }
 
 #[derive(Subcommand)]
@@ -494,11 +536,24 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             match cmd {
                 SettingsCmd::Show => {
                     let on = board.led_at_boot().await?;
-                    println!("led-at-boot  {}", if on { "on" } else { "off" });
+                    println!("led-at-boot   {}", if on { "on" } else { "off" });
+                    println!("can-node-id   {}", board.can_node_id().await?);
+                    println!(
+                        "can-bit-rate  {}",
+                        bit_rate_name(board.can_bit_rate().await?)
+                    );
                 }
                 SettingsCmd::LedAtBoot { state } => {
                     board.set_led_at_boot(matches!(state, OnOff::On)).await?;
                     println!("{GREEN}stored{GREEN:#}");
+                }
+                SettingsCmd::CanNodeId { id } => {
+                    board.set_can_node_id(*id).await?;
+                    println!("{GREEN}stored{GREEN:#}, the CAN link takes it at the next boot");
+                }
+                SettingsCmd::CanBitRate { rate } => {
+                    board.set_can_bit_rate((*rate).into()).await?;
+                    println!("{GREEN}stored{GREEN:#}, the CAN link takes it at the next boot");
                 }
                 SettingsCmd::Reset => {
                     board.reset_settings().await?;

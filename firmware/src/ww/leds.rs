@@ -2,6 +2,7 @@
 //! to `Normal` after a reset. The peaks and the identify bookkeeping are `bedrock_led::indication`, shared with the
 //! other bedrock boards.
 
+use super::Context;
 use super::ServerState;
 use crate::led::{self, DEFAULT_PEAK};
 use bedrock_led::indication::{Identify, PEAKS};

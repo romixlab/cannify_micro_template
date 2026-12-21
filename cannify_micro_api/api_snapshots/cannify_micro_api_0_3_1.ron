@@ -1,6 +1,6 @@
 // cannify_micro_api 0.3.1 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 0815671494b41ef344cca727a2a0556176508e4120550d4f6c5692a6a19f8427
+// shrink_wrap sha256: e6fe0ecf2de92136aa5d3ece2338152a9284de6bfa7c48e0f37b9e896f56ca03
 (magic: 2837124336, ww_self_version: (major: 0, minor: 16, patch: 0), root: (docs: [
     "WireWeaver API of the cannify_micro firmware (`../cannify_micro_api`), served by `../firmware/src/ww.rs`.",
     "",
@@ -24,13 +24,31 @@
         (ident: Some("rev_id"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
             "DBGMCU_IDCODE.REV_ID, the raw silicon revision code",
         ], slot: None, series_opaque: false),
-        (ident: Some("revision"), default: None, since: None, ty: OutOfLine(type_idx: 1), docs: [
+        (ident: Some("revision"), default: None, since: None, ty: OutOfLine(type_idx: 2), docs: [
             "The silicon revision `rev_id` stands for (ES0548)",
         ], slot: None, series_opaque: false),
         (ident: Some("flash_kib"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
             "Flash size in KiB (FLASH_SIZE register): 512 on the G0B1CE",
         ], slot: None, series_opaque: false),
     ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Enum((size: Unsized, repr: UNib32, crate_idx: 0, docs: [
+        "The nominal bit rate of the CAN bus, see [`Settings::can_bit_rate`]. Each one is an exact bit time from the 12 MHz",
+        "crystal, sampled at 83 %. A rate added later is a compatible change: an older host reads it as",
+        "[`Newer`](CanBitRate::Newer).",
+    ], ident: "CanBitRate", generics: [], variants: [
+        (docs: [
+            "125 kbit/s",
+        ], ident: "Kbps125", fields: Unit, discriminant: 0, since: None),
+        (docs: [
+            "250 kbit/s",
+        ], ident: "Kbps250", fields: Unit, discriminant: 1, since: None),
+        (docs: [
+            "500 kbit/s",
+        ], ident: "Kbps500", fields: Unit, discriminant: 2, since: None),
+        (docs: [
+            "1 Mbit/s",
+        ], ident: "Mbps1", fields: Unit, discriminant: 3, since: None),
+    ], path: None, instance_of: None, future_version: Some(Variant(ident: "Newer", bits: None)))), crate_idx: 0),
     InLine(ty: Enum((size: Unsized, repr: UNib32, crate_idx: 0, docs: [
         "Silicon revision of an STM32G0B1 / G0C1 as ES0548 lists them, see [`Variant::rev_id`] for the raw code. The",
         "revisions keep the sheet\'s order and a new one is only ever added at the end, so a firmware that knows it is a",
@@ -138,8 +156,23 @@
                 "Fault",
             ])),
         ])), multiplicity: Flat, since: None, ident: "reset", docs: [
-            "Every setting back to its default, the label too",
+            "Every setting back to its default, the label and the CAN settings too",
         ], optional: None, meta: Some((claim: None, shares: [], labels: [], effects: (12), track: None, staged: false)), identity: None),
+        (id: 2, kind: Property(ty: NumericAny(Base(U8)), access: ReadWrite(observe: false), write_err_ty: None, errors: Some([
+            (ident: "CommonError", nested: Some([
+                "Fault",
+                "InvalidArgument",
+            ])),
+        ]), batched: None), multiplicity: Flat, since: Some((line: 1, revision: 1)), ident: "can_node_id", docs: [
+            "This board\'s node id on the CAN bus, 1 to 63, default 16. The CAN link takes it at the next boot.",
+        ], optional: None, meta: Some((claim: None, shares: [], labels: [], effects: (4), track: None, staged: false)), identity: None),
+        (id: 3, kind: Property(ty: OutOfLine(type_idx: 1), access: ReadWrite(observe: false), write_err_ty: None, errors: Some([
+            (ident: "CommonError", nested: Some([
+                "Fault",
+            ])),
+        ]), batched: None), multiplicity: Flat, since: Some((line: 1, revision: 1)), ident: "can_bit_rate", docs: [
+            "The CAN bus\'s bit rate, classic frames, default 1 Mbit/s. The CAN link takes it at the next boot.",
+        ], optional: None, meta: Some((claim: None, shares: [], labels: [], effects: (4), track: None, staged: false)), identity: None),
     ], compact_id: None, meta: None), crate_idx: 0),
     SkippedFullVersion(crate_idx: 1, trait_name: "PinDiag", signature: [
         124,
@@ -369,8 +402,8 @@
     (crate_id: "ww_counters", version: (major: 0, minor: 2, patch: 1, pre: None, build: None)),
     (crate_id: "ww_log", version: (major: 0, minor: 2, patch: 0, pre: None, build: None)),
     (crate_id: "ww_dfu", version: (major: 0, minor: 2, patch: 1, pre: None, build: None)),
-], root_omitted: None, wire: Some((line: 1, revision: 0)), ext_wire: Some([
-    Some((line: 1, revision: 0)),
+], root_omitted: None, wire: Some((line: 1, revision: 1)), ext_wire: Some([
+    Some((line: 1, revision: 1)),
     Some((line: 2, revision: 0)),
     Some((line: 2, revision: 0)),
     Some((line: 3, revision: 0)),

@@ -1,12 +1,15 @@
 //! `device`: the device contract (`cannify_micro_api::Device`), and the values of its `const` items.
 
+use super::Context;
 use super::ServerState;
-use cannify_micro_api::{SiliconRevision, Variant};
+use cannify_micro_api::{CanBitRate, SiliconRevision, Variant};
+use cnt::cnt;
 use core::sync::atomic::AtomicU32;
 use embassy_stm32::pac;
 use wire_weaver::prelude::*;
 use ww_board_info::{BoardSummary, RevisionSource};
 use ww_counters::{BufferInfo, CounterBuffer, CountersInfo, Index, Word, read_words, reset_words};
+use ww_device::ww_link::can::CanNodeId;
 use ww_dfu::{BootState, BootTarget, Error as DfuError, NodeInfo};
 use ww_error::CommonError;
 use ww_firmware_info::{BUILD_ID_MAX_LEN, FirmwareSummary, ResetRecord};
@@ -109,12 +112,20 @@ fn counter_buffer(buffer: CounterBuffer) -> (&'static [AtomicU32], usize) {
 }
 
 // ww_log::LogDefmt at device.log: the defmt log (src/log.rs). Its session starts at boot, so a host that resumes it
-// gets the log from before it connected (and from before a crash); opening it anew drops what is kept.
+// gets the log from before it connected (and from before a crash); opening it anew drops what is kept. The log is
+// sent over USB only (`server_task` in ww.rs): an open over CAN is refused. A resume or a close over CAN still reaches
+// the one stream state; wire_weaver SRV-104 events-routed-by-owner gives each session its own.
 impl ServerState {
     pub(super) fn device_log_frames(
         &mut self,
-        _cx: &mut Context<'_, impl EventOut>,
+        cx: &mut Context<'_, impl EventOut>,
     ) -> RpcResult<Result<(), CommonError<'_>>> {
+        if cx.medium() == super::Medium::Can {
+            cnt!(log_open_refused: u32);
+            return Ready(Err(CommonError::WrongState {
+                reason: Detail::text("the log is sent over USB only"),
+            }));
+        }
         Ready(Ok(()))
     }
 
@@ -171,6 +182,60 @@ impl ServerState {
         _cx: &mut Context<'_, impl EventOut>,
     ) -> GetResult<bool, CommonError<'_>> {
         Value(self.settings.get().led_at_boot)
+    }
+
+    /// A node id out of 1..=63 is refused; the CAN link takes a new one at the next boot.
+    pub(super) async fn set_device_settings_can_node_id(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+        value: u8,
+    ) -> SetResult<CommonError<'_>> {
+        if CanNodeId::new(value).is_none() {
+            cnt!(can_node_id_refused: u32);
+            return SetError(CommonError::InvalidArgument {
+                arg: 0.into(),
+                reason: Detail::text("a CAN node id is 1 to 63"),
+            });
+        }
+        self.settings.set(|s| s.can_node_id = value);
+        match self.persist_settings().await {
+            Ok(()) => Set,
+            Err(e) => SetError(e),
+        }
+    }
+
+    pub(super) async fn get_device_settings_can_node_id(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+    ) -> GetResult<u8, CommonError<'_>> {
+        Value(self.settings.get().can_node_id)
+    }
+
+    /// A rate this firmware doesn't know is refused; the CAN link takes a new one at the next boot.
+    pub(super) async fn set_device_settings_can_bit_rate(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+        value: CanBitRate,
+    ) -> SetResult<CommonError<'_>> {
+        if crate::can::bit_timing(value).is_none() {
+            cnt!(can_bit_rate_refused: u32);
+            return SetError(CommonError::InvalidArgument {
+                arg: 0.into(),
+                reason: Detail::text("a bit rate this firmware doesn't know"),
+            });
+        }
+        self.settings.set(|s| s.can_bit_rate = value);
+        match self.persist_settings().await {
+            Ok(()) => Set,
+            Err(e) => SetError(e),
+        }
+    }
+
+    pub(super) async fn get_device_settings_can_bit_rate(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+    ) -> GetResult<CanBitRate, CommonError<'_>> {
+        Value(self.settings.get().can_bit_rate)
     }
 
     pub(super) async fn device_settings_reset(

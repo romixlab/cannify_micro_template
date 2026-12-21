@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use cannify_micro_client::{
-    BootTarget, Brightness, Cannify, CounterBuffer, Error, Mode, SiliconRevision, USB_ID, Usb,
-    api_line, clock_line, firmware_line, node_lines, reset_lines,
+    BootTarget, Brightness, CanBitRate, Cannify, CounterBuffer, Error, Mode, SiliconRevision,
+    USB_ID, Usb, api_line, clock_line, firmware_line, node_lines, reset_lines,
 };
 use pyo3::exceptions::{PyConnectionError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -319,6 +319,47 @@ impl Device {
     #[setter]
     fn set_led_at_boot(&self, on: bool) -> PyResult<()> {
         self.block(self.cannify()?.set_led_at_boot(on))
+    }
+
+    /// The board's node id on the CAN bus, 1 to 63, kept in flash; the CAN link takes a new one at the next boot.
+    #[getter]
+    fn can_node_id(&self) -> PyResult<u8> {
+        self.block(self.cannify()?.can_node_id())
+    }
+
+    #[setter]
+    fn set_can_node_id(&self, id: u8) -> PyResult<()> {
+        self.block(self.cannify()?.set_can_node_id(id))
+    }
+
+    /// The bit rate of the CAN bus, kept in flash: "125k", "250k", "500k" or "1m"; the CAN link takes a new one at
+    /// the next boot.
+    #[getter]
+    fn can_bit_rate(&self) -> PyResult<String> {
+        Ok(match self.block(self.cannify()?.can_bit_rate())? {
+            CanBitRate::Kbps125 => "125k",
+            CanBitRate::Kbps250 => "250k",
+            CanBitRate::Kbps500 => "500k",
+            CanBitRate::Mbps1 => "1m",
+            CanBitRate::Newer(_) => "newer",
+        }
+        .to_owned())
+    }
+
+    #[setter]
+    fn set_can_bit_rate(&self, rate: &str) -> PyResult<()> {
+        let rate = match rate {
+            "125k" => CanBitRate::Kbps125,
+            "250k" => CanBitRate::Kbps250,
+            "500k" => CanBitRate::Kbps500,
+            "1m" => CanBitRate::Mbps1,
+            _ => {
+                return Err(PyValueError::new_err(
+                    "rate is \"125k\", \"250k\", \"500k\" or \"1m\"",
+                ));
+            }
+        };
+        self.block(self.cannify()?.set_can_bit_rate(rate))
     }
 
     /// Every setting back to its default, the label too.

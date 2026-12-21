@@ -10,7 +10,7 @@ use wire_weaver_client::{StreamCursor, StreamEvent};
 
 use crate::{Cannify, Error, Result, call, call_fallible, read, write_plain};
 
-pub use cannify_micro_api::{SiliconRevision, Variant};
+pub use cannify_micro_api::{CanBitRate, SiliconRevision, Variant};
 pub use ww_board_info::BoardSummaryOwned;
 pub use ww_counters::CounterBuffer;
 pub use ww_dfu::{BootState, BootTarget, NodeInfoOwned};
@@ -167,6 +167,44 @@ impl Cannify {
         write_plain(
             "Settings::led_at_boot",
             self.raw.device().settings().write_led_at_boot(on),
+        )
+        .await
+    }
+
+    /// The board's node id on the CAN bus, 1 to 63.
+    pub async fn can_node_id(&self) -> Result<u8> {
+        read(
+            "Settings::can_node_id",
+            self.raw.device().settings().read_can_node_id(),
+        )
+        .await
+    }
+
+    /// Sets the node id on the CAN bus (1 to 63); it is in flash when the call returns, the CAN link takes it at the
+    /// next boot.
+    pub async fn set_can_node_id(&self, id: u8) -> Result<()> {
+        write_plain(
+            "Settings::can_node_id",
+            self.raw.device().settings().write_can_node_id(id),
+        )
+        .await
+    }
+
+    /// The bit rate of the CAN bus.
+    pub async fn can_bit_rate(&self) -> Result<CanBitRate> {
+        read(
+            "Settings::can_bit_rate",
+            self.raw.device().settings().read_can_bit_rate(),
+        )
+        .await
+    }
+
+    /// Sets the bit rate of the CAN bus; it is in flash when the call returns, the CAN link takes it at the next
+    /// boot.
+    pub async fn set_can_bit_rate(&self, rate: CanBitRate) -> Result<()> {
+        write_plain(
+            "Settings::can_bit_rate",
+            self.raw.device().settings().write_can_bit_rate(rate),
         )
         .await
     }

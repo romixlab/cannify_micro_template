@@ -78,10 +78,35 @@ pub trait Settings {
     #[errors(CommonError(Fault))]
     #[effect(persist)]
     property!(rw led_at_boot: bool);
-    /// Every setting back to its default, the label too
+    /// Every setting back to its default, the label and the CAN settings too
     #[errors(CommonError(Fault))]
     #[effect(persist, destructive)]
     fn reset();
+    /// This board's node id on the CAN bus, 1 to 63, default 16. The CAN link takes it at the next boot.
+    #[since = "w1.1"]
+    #[errors(CommonError(Fault, InvalidArgument))]
+    #[effect(persist)]
+    property!(rw can_node_id: u8);
+    /// The CAN bus's bit rate, classic frames, default 1 Mbit/s. The CAN link takes it at the next boot.
+    #[since = "w1.1"]
+    #[errors(CommonError(Fault))]
+    #[effect(persist)]
+    property!(rw can_bit_rate: CanBitRate);
+}
+
+/// The nominal bit rate of the CAN bus, see [`Settings::can_bit_rate`]. Each one is an exact bit time from the 12 MHz
+/// crystal, sampled at 83 %. A rate added later is a compatible change: an older host reads it as
+/// [`Newer`](CanBitRate::Newer).
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Copy, Clone, Debug, PartialEq, Eq), ww_repr = unib32, future_version = Newer)]
+pub enum CanBitRate {
+    /// 125 kbit/s
+    Kbps125,
+    /// 250 kbit/s
+    Kbps250,
+    /// 500 kbit/s
+    Kbps500,
+    /// 1 Mbit/s
+    Mbps1,
 }
 
 /// The chip a board carries, see [`Device::variant`]: every B129A has an STM32G0B1CET6 (LQFP48), what can differ is its

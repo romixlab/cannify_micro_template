@@ -6,7 +6,7 @@ description = "WireWeaver API of the cannify_micro firmware"
 
 [package.metadata.wire_weaver]
 # the API's wire version (EVO-31)
-wire = "w1.0"
+wire = "w1.1"
 
 [features]
 # owned (alloc) variants of the API types, for host-side users

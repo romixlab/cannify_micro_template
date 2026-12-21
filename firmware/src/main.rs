@@ -2,6 +2,7 @@
 #![no_main]
 
 mod boot;
+mod can;
 mod init;
 mod last_reset;
 mod led;
@@ -78,7 +79,12 @@ async fn main(spawner: embassy_executor::Spawner) {
 
     let state = ww::ServerState::new(last_reset, settings, pins).await;
     let driver = ww::usb_driver(p.USB, p.PA12, p.PA11);
-    ww::start(spawner, driver, state);
+    let can = can::CanPeripherals {
+        tx: p.PD1,
+        rx: p.PB8,
+        standby: p.PC13,
+    };
+    ww::start(spawner, driver, can, state);
 
     info!("init done");
     loop {
