@@ -348,7 +348,7 @@ async fn server_task(
                 }
                 // a node id or bit rate from discovery (src/chorus.rs): kept, and the controller set up for it
                 while let Some(event) = can.server.bus_mut().take_event() {
-                    crate::chorus::keep(event, &mut state.settings);
+                    crate::chorus::keep(event, &mut state.settings).await;
                     can.take(event).await;
                 }
                 // asked each time: a conflict can also end without an event

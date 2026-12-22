@@ -17,6 +17,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A node id or bit rate from the bus is stored at once, so a reset right after it keeps it (FW-101).
 - `just setup` installs probe-rs when it is started from PowerShell 7 on Windows (TPL-8).
 
 ## [0.3.0] - 2026-12-21

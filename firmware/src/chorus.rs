@@ -128,9 +128,10 @@ fn shared() -> SharedTime {
     }
 }
 
-/// Keeps in the settings what discovery says to keep, written once they settle. A bit rate on trial is not kept: a
-/// board that resets meanwhile comes back at the old one, as the rest of the bus does.
-pub fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
+/// Keeps in the settings what discovery says to keep, written at once: the rest of the bus counts on it, also when the
+/// board resets a moment later. A bit rate on trial is not kept: a board that resets meanwhile comes back at the old
+/// one, as the rest of the bus does.
+pub async fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
     match event {
         // discovery refuses an id out of range already (`max_node_id`)
         Event::NodeId(Some(kept)) => {
@@ -149,6 +150,7 @@ pub fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
                 s.can_node_id = own.get();
                 s.can_node_id_allocated = allocated;
             });
+            write_now(settings).await;
         }
         Event::NodeId(None) => {
             cnt!(bus_node_id_lost: u32);
@@ -169,6 +171,7 @@ pub fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
             cnt!(bus_bit_rate_changes: u32);
             info!("chorus: bit rate {} b/s, kept", rates.nominal.get());
             settings.set(|s| s.can_bit_rate = rate);
+            write_now(settings).await;
         }
         Event::TryBitRate(rates) => {
             cnt!(bus_bit_rate_trials: u32);
@@ -178,6 +181,14 @@ pub fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
             cnt!(bus_bit_rate_returns: u32);
             warn!("chorus: bit rate trial failed, back to the old one");
         }
+    }
+}
+
+/// Writes the settings now. After a failed write they stay in RAM, and the server task writes them once they settle.
+async fn write_now(settings: &mut crate::settings::SettingsStore) {
+    if let Err(_e) = settings.persist().await {
+        cnt!(bus_settings_write_errors: u32);
+        error!("chorus: settings not written yet: {}", _e);
     }
 }
 
