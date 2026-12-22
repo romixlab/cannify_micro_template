@@ -86,6 +86,7 @@ pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
             bus_wire: cannify_micro_bus_api::CANNIFY_MICRO_BUS_WIRE_VERSION,
             firmware: crate::ww::firmware_version(),
             groups: &MEMBERSHIPS,
+            serial: Some(embassy_stm32::uid::uid_hex()),
             max_node_id: NodeId(UNib32(u32::from(LAST_NODE))),
             id_policy: match policy {
                 CanIdPolicy::Fixed => IdPolicy::Fixed,
