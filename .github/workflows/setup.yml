@@ -9,7 +9,7 @@ on:
   pull_request:
     paths: [scripts/setup.py, justfile, firmware/rust-toolchain.toml, .github/workflows/setup.yml]
   push:
-    branches: [master, next, s/22dec2026-ci-embedded]
+    branches: [master, next]
     paths: [scripts/setup.py, justfile, firmware/rust-toolchain.toml, .github/workflows/setup.yml]
 
 permissions:
