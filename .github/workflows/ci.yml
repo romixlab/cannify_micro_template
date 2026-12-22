@@ -6,7 +6,7 @@ name: CI
 
 on:
   push:
-    branches: [master, next]
+    branches: [master, next, s/22dec2026-ci-embedded]
   pull_request:
   workflow_dispatch:
 
