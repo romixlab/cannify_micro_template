@@ -33,7 +33,7 @@ async fn main(spawner: embassy_executor::Spawner) {
     let mut config = embassy_stm32::Config::default();
     // Clock tree: the 12 MHz crystal Y2 (HSE) feeds the PLL: 12 MHz / 1 * 16 = 192 MHz VCO, R divider 3 = 64 MHz
     // system clock, the chip's maximum. AHB and APB run at 64 MHz too (embassy's default prescalers). The FDCAN
-    // kernel clock is the crystal itself, as mcan's hil/b129 runs it: 12 MHz gives exact bit times for the usual
+    // kernel clock is the crystal itself, as canzone's hil/b129 runs it: 12 MHz gives exact bit times for the usual
     // rates.
     config.rcc.hse = Some(Hse {
         freq: embassy_stm32::time::Hertz::mhz(12),
@@ -84,6 +84,7 @@ async fn main(spawner: embassy_executor::Spawner) {
         tx: p.PD1,
         rx: p.PB8,
         standby: p.PC13,
+        tim3: p.TIM3,
     };
     ww::start(spawner, driver, can, state);
 

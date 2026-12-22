@@ -10,11 +10,16 @@
 //! controller up for them at once. A bit rate of the whole bus comes at the shared time the host chose, on trial: it is
 //! kept only once every board is there.
 //!
+//! The bus also gives the board the time: one board or host is the time master, and the others steer the shared clock
+//! (src/sync.rs) by the start of its frames, a few µs apart. The board is the master itself when its clock is the best
+//! one, for example while a PC steers it over USB.
+//!
 //! An id a person set is fixed, one the allocator gave may move (`device.settings.can_id_policy` overrides both). With
 //! a fixed id the board listens for a heartbeat period and a half before it uses the id. When another board has it, the
 //! board falls silent and D14 blinks fast ([conflict], src/ww/leds.rs).
 
 use bedrock_sync::State;
+use bedrock_sync::bus::BusSync;
 use cannify_micro_api::{CanBitRate, CanIdPolicy};
 use cnt::cnt;
 use defmt::{error, info, warn};
@@ -22,9 +27,10 @@ use static_cell::{ConstStaticCell, StaticCell};
 use wire_weaver::shrink_wrap::UNib32;
 use ww_chorus::Node;
 use ww_chorus::discovery::{Event, IdPolicy, KeptId, NodeConfig, NodeDiscovery};
+use ww_chorus::time::{NodeTime, PERIOD};
 use ww_chorus::ww_chorus_api::{BusBitRates, IdOrigin, Membership, NodeId, Rank, UniqueId};
 use ww_client_server::held::SharedTime;
-use ww_device::chorus::{Chorus, Discovering};
+use ww_device::chorus::{Chorus, ChorusTiming, Discovering};
 use ww_device::ww_link::can::{CanNodeId, LAST_NODE};
 use ww_si::origins::UnixMicros;
 
@@ -44,8 +50,8 @@ const LAMPS_RANK: u8 = 0;
 
 /// The node's state: the role table of the codegen, its groups, the requests that wait.
 pub type BoardNode = Node<GROUPS, SYNCS, REQUEST_LEN, AT>;
-/// What the CAN server takes for the bus: the node and its discovery.
-pub type Bus = Chorus<
+/// What the CAN server takes for the bus: the node, its discovery and its part in the bus's time.
+pub type Bus = ChorusTiming<
     'static,
     fn() -> SharedTime,
     GROUPS,
@@ -53,11 +59,13 @@ pub type Bus = Chorus<
     REQUEST_LEN,
     AT,
     Discovering<'static, 'static>,
+    BusSync,
 >;
 
 static NODE: ConstStaticCell<BoardNode> = ConstStaticCell::new(
     Node::new(ServerState::CHORUS).in_group(ServerState::CHORUS_LAMPS.first, LAMPS_RANK),
 );
+static TIME: ConstStaticCell<NodeTime> = ConstStaticCell::new(NodeTime::new(PERIOD));
 static DISCOVERY: StaticCell<NodeDiscovery<'static>> = StaticCell::new();
 /// The groups the heartbeat's node info names: the same as [NODE]'s.
 static MEMBERSHIPS: [Membership; 1] = [Membership {
@@ -92,7 +100,9 @@ pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
         None,
         seed,
     ));
-    Chorus::new(NODE.take(), shared as fn() -> SharedTime).with_discovery(discovery)
+    Chorus::new(NODE.take(), shared as fn() -> SharedTime)
+        .with_discovery(discovery)
+        .with_time(TIME.take(), BusSync(&crate::sync::SYNC))
 }
 
 /// The node id `own` as the settings keep it, with who gave it.

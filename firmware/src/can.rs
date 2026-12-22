@@ -9,13 +9,15 @@
 //! or to every node (`wire_weaver_can_mcan::set_filters`), and rejects the rest. The board has no bus terminator.
 
 use cannify_micro_api::CanBitRate;
+use canzone::config::{GlobalFilter, NonMatchingFilter, TimestampSource};
+use canzone::{FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming};
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
 use embassy_stm32::gpio::{Level, Output, Speed};
+use embassy_stm32::time::Hertz;
+use embassy_stm32::timer::low_level::Timer as LowLevelTimer;
 use embassy_stm32::{Peri, interrupt, peripherals};
 use embassy_time::Instant;
-use mcan::config::{GlobalFilter, NonMatchingFilter};
-use mcan::{FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming};
 use static_cell::{ConstStaticCell, StaticCell};
 use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, TxFormat, set_filters};
 use ww_chorus::discovery::Event;
@@ -162,6 +164,8 @@ pub struct CanPeripherals {
     pub tx: Peri<'static, peripherals::PD1>,
     pub rx: Peri<'static, peripherals::PB8>,
     pub standby: Peri<'static, peripherals::PC13>,
+    /// Tells when a frame started on the wire ([start_frame_clock]).
+    pub tim3: Peri<'static, peripherals::TIM3>,
 }
 
 /// The nominal bit timing of `rate` from the 12 MHz FDCAN kernel clock (main.rs): 12 time quanta of `12 / rate`
@@ -177,6 +181,25 @@ pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
     NominalBitTiming::new(prescaler, 9, 2, 2).ok()
 }
 
+/// TIM3 free-running at 1 MHz over 16 bits: the controller notes its count at the start of every frame, for the bus's
+/// shared time (src/chorus.rs). It wraps every 65 ms, so frames have to be read sooner than that.
+fn start_frame_clock(tim3: Peri<'static, peripherals::TIM3>) {
+    let mut timer = LowLevelTimer::new(tim3);
+    timer.set_tick_freq(Hertz::mhz(1));
+    timer.set_max_compare_value(u16::MAX);
+    timer.start();
+    // dropping the timer would stop its clock
+    core::mem::forget(timer);
+}
+
+/// The server's clock and TIM3 at the same moment, to put a frame's stamp on the server's clock.
+fn frame_clock() -> (Instant, u16) {
+    cortex_m::interrupt::free(|_| {
+        let count = embassy_stm32::pac::TIM3.cnt().read().cnt();
+        (Instant::now(), count)
+    })
+}
+
 /// Starts FDCAN1 at the bit rate of the settings and builds the server for their node id. A stored node id out of
 /// 1..=63 is replaced by [NODE_ID_DEFAULT], a bit rate this firmware doesn't know (stored by a newer one) by 1 Mbit/s.
 pub fn init(
@@ -185,7 +208,8 @@ pub fn init(
     link_config: ww_device::LinkConfig<'static>,
 ) -> CanLink {
     STANDBY.init(Output::new(p.standby, Level::Low, Speed::Low));
-    mcan::embassy::configure_pins!(tx: p.tx, rx: p.rx);
+    start_frame_clock(p.tim3);
+    canzone::embassy::configure_pins!(tx: p.tx, rx: p.rx);
     let mut instances = unwrap!(FdCanInstances::new());
     let can = unwrap!(instances.take_enabled(FdCanInstance::FdCan1));
     let mut can = unwrap!(can.into_config_mode());
@@ -211,6 +235,7 @@ pub fn init(
         }
     };
     can.set_nominal_bit_timing(timing);
+    can.set_timestamp_counter_source(TimestampSource::FromTIM3);
     // only extended data frames reach the 3-frame RX FIFO
     can.set_global_filter(
         GlobalFilter::default()
@@ -224,7 +249,7 @@ pub fn init(
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
     ));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
-    let can = CAN.init(McanCan::new(can, TxFormat::Classic));
+    let can = CAN.init(McanCan::new(can, TxFormat::Classic).with_timestamps(frame_clock));
     // SAFETY: both handlers below only call the driver's interrupt handler
     unsafe {
         cortex_m::peripheral::NVIC::unmask(embassy_stm32::pac::Interrupt::TIM16_FDCAN_IT0);
