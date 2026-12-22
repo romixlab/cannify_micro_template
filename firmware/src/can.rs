@@ -193,10 +193,11 @@ fn start_frame_clock(tim3: Peri<'static, peripherals::TIM3>) {
 }
 
 /// The server's clock and TIM3 at the same moment, to put a frame's stamp on the server's clock.
-fn frame_clock() -> (Instant, u16) {
+fn frame_clock() -> (ww_device::Instant, u16) {
     cortex_m::interrupt::free(|_| {
         let count = embassy_stm32::pac::TIM3.cnt().read().cnt();
-        (Instant::now(), count)
+        let now = ww_device::Instant::from_micros(Instant::now().as_micros());
+        (now, count)
     })
 }
 
