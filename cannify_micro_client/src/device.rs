@@ -10,7 +10,7 @@ use wire_weaver_client::{StreamCursor, StreamEvent};
 
 use crate::{Cannify, Error, Result, call, call_fallible, read, write_plain};
 
-pub use cannify_micro_api::{CanBitRate, SiliconRevision, Variant};
+pub use cannify_micro_api::{CanBitRate, CanIdPolicy, SiliconRevision, Variant};
 pub use ww_board_info::BoardSummaryOwned;
 pub use ww_counters::CounterBuffer;
 pub use ww_dfu::{BootState, BootTarget, NodeInfoOwned};
@@ -205,6 +205,25 @@ impl Cannify {
         write_plain(
             "Settings::can_bit_rate",
             self.raw.device().settings().write_can_bit_rate(rate),
+        )
+        .await
+    }
+
+    /// Whether the board keeps its node id when another board on the bus has it too.
+    pub async fn can_id_policy(&self) -> Result<CanIdPolicy> {
+        read(
+            "Settings::can_id_policy",
+            self.raw.device().settings().read_can_id_policy(),
+        )
+        .await
+    }
+
+    /// Sets whether the board keeps its node id when another board has it too; it is in flash when the call returns,
+    /// the CAN link takes it at the next boot.
+    pub async fn set_can_id_policy(&self, policy: CanIdPolicy) -> Result<()> {
+        write_plain(
+            "Settings::can_id_policy",
+            self.raw.device().settings().write_can_id_policy(policy),
         )
         .await
     }

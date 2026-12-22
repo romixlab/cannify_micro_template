@@ -20,6 +20,7 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | FW-11 | `pins`: `ww_pin_diag::PinDiag` on the 27 pins the board map marks free, named as there; analog until a host sets or reads a pin, back to analog on `release_all`, on a disconnect and when the host goes silent; `#[claim(exclusive)]` | 🧪 | `firmware/src/pins.rs`; the list is checked against the pin table by `cannify_micro_client/tests/board_pins.rs` |
 | FW-12 | The API over CAN as well (FDCAN1, classic frames, `wire_weaver_can_mcan`): a second server beside USB with the same state; node id and bit rate from the settings (default node 16, 1 Mbit/s); the log stream stays on USB | ✅ | `firmware/src/can.rs`, `src/ww.rs`; a stalled CAN send holds USB up for at most 100 ms, then the CAN link drops; bench: B129A with a B135B, 1 Mbit/s, 21 Dec 2026 |
 | FW-13 | A Chorus node on the CAN bus (`ww_device`'s `chorus`): in the group `lamps`, so one bus write sets D14 on every board; discovery (heartbeat every second, roll call, node id and bit rate from a host or the allocator, applied at once and kept in the settings) | ✅ | `firmware/src/chorus.rs`, `docs/add-your-own-function.md`; bench: roll call, group write, node id and bit rate changes, 21 Dec 2026 |
+| FW-101 | Fixed node ids and a bit rate on trial (WireWeaver CBUS-16, CBUS-17): the settings keep who gave the node id; with a fixed id that another board has, the board is silent and D14 blinks fast; a bit rate of the whole bus is stored only once every board is at it | 🧪 | `firmware/src/chorus.rs`, `src/can.rs`, `src/ww/leds.rs`; it refuses any rate but 125, 250, 500 and 1000 kbit/s |
 
 ## API: `cannify_micro_api`
 
@@ -31,6 +32,7 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | API-4 | `clock: ww_timebase::Clock` (local time, a host's steer points onto UTC, `host_sync`) | 🧪 | |
 | API-5 | `device.settings.can_node_id` and `can_bit_rate` (`CanBitRate`: 125 kbit/s to 1 Mbit/s), taken at the next boot | ✅ | since wire w1.1 |
 | API-6 | The bus API `cannify_micro_bus_api::CannifyMicroBus`: the role `leds` (`ww_indication::Indication`) and the group `lamps` of up to 8 boards | ✅ | its own crate and snapshots |
+| API-84 | `device.settings.can_id_policy` (`CanIdPolicy`: by origin, fixed, movable), taken at the next boot | 🧪 | since wire w1.2 |
 
 ## HOST: client library and command line
 

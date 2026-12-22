@@ -78,7 +78,7 @@ async fn main(spawner: embassy_executor::Spawner) {
     // every free pin, for `pins` (src/pins.rs): take a pin out of its list there to use it here
     let pins = pins::Pins::new(pins::take!(p));
 
-    let state = ww::ServerState::new(last_reset, settings, pins).await;
+    let state = ww::ServerState::new(last_reset, settings, pins, led_mode).await;
     let driver = ww::usb_driver(p.USB, p.PA12, p.PA11);
     let can = can::CanPeripherals {
         tx: p.PD1,

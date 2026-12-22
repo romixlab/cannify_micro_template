@@ -83,6 +83,7 @@ pub trait Settings {
     #[effect(persist, destructive)]
     fn reset();
     /// This board's node id on the CAN bus, 1 to 63, default 16. The CAN link takes it at the next boot.
+    /// An id written here is one a person set, see [`Settings::can_id_policy`].
     #[since = "w1.1"]
     #[errors(CommonError(Fault, InvalidArgument))]
     #[effect(persist)]
@@ -92,6 +93,25 @@ pub trait Settings {
     #[errors(CommonError(Fault))]
     #[effect(persist)]
     property!(rw can_bit_rate: CanBitRate);
+    /// Whether the board keeps its node id when another board on the bus has it too, by who gave the id by default.
+    /// The CAN link takes it at the next boot.
+    #[since = "w1.2"]
+    #[errors(CommonError(Fault, InvalidArgument))]
+    #[effect(persist)]
+    property!(rw can_id_policy: CanIdPolicy);
+}
+
+/// What the board does when another board on the bus has its node id, see [`Settings::can_id_policy`]. With a fixed id
+/// it falls silent and D14 blinks fast, until a person gives one of the two another id. With one that may move it
+/// asks the bus's allocator for a new id.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Copy, Clone, Debug, PartialEq, Eq), ww_repr = unib32, future_version = Newer)]
+pub enum CanIdPolicy {
+    /// By who gave the id: one a person set, or the default one, is fixed; one the allocator gave may move
+    ByOrigin,
+    /// Fixed, also when the allocator gave it
+    Fixed,
+    /// May move, also when a person set it
+    Movable,
 }
 
 /// The nominal bit rate of the CAN bus, see [`Settings::can_bit_rate`]. Each one is an exact bit time from the 12 MHz

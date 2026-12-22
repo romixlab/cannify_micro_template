@@ -13,8 +13,8 @@ use std::time::Duration;
 use anstream::println;
 use anstyle::{AnsiColor, Color, Style};
 use cannify_micro_client::{
-    BootTarget, Brightness, CanBitRate, Cannify, CounterBuffer, Error, Mode, USB_ID, Usb, api_line,
-    board_line, clock_line, firmware_line, node_lines, reset_lines,
+    BootTarget, Brightness, CanBitRate, CanIdPolicy, Cannify, CounterBuffer, Error, Mode, USB_ID,
+    Usb, api_line, board_line, clock_line, firmware_line, node_lines, reset_lines,
 };
 use clap::{CommandFactory, Parser, Subcommand};
 use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, PathCompleter, ValueCompleter};
@@ -148,6 +148,8 @@ enum SettingsCmd {
     },
     /// The bit rate of the CAN bus, taken at the next boot
     CanBitRate { rate: BitRate },
+    /// Whether the board keeps its node id when another board has it too, taken at the next boot
+    CanIdPolicy { policy: IdPolicy },
     /// Every setting back to its default, the label and the CAN settings too
     Reset,
 }
@@ -184,6 +186,37 @@ fn bit_rate_name(rate: CanBitRate) -> &'static str {
         CanBitRate::Kbps500 => "500k",
         CanBitRate::Mbps1 => "1m",
         CanBitRate::Newer(_) => "newer than this program",
+    }
+}
+
+/// What the board does when another board on the bus has its node id
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum IdPolicy {
+    /// An id a person set is fixed, one the bus's allocator gave may move
+    ByOrigin,
+    /// Falls silent and blinks D14 fast until a person sets another id
+    Fixed,
+    /// Asks the bus's allocator for a new id
+    Movable,
+}
+
+impl From<IdPolicy> for CanIdPolicy {
+    fn from(policy: IdPolicy) -> Self {
+        match policy {
+            IdPolicy::ByOrigin => CanIdPolicy::ByOrigin,
+            IdPolicy::Fixed => CanIdPolicy::Fixed,
+            IdPolicy::Movable => CanIdPolicy::Movable,
+        }
+    }
+}
+
+/// How `settings show` prints a node id policy.
+fn id_policy_name(policy: CanIdPolicy) -> &'static str {
+    match policy {
+        CanIdPolicy::ByOrigin => "by-origin",
+        CanIdPolicy::Fixed => "fixed",
+        CanIdPolicy::Movable => "movable",
+        CanIdPolicy::Newer(_) => "newer than this program",
     }
 }
 
@@ -235,7 +268,7 @@ enum LedCmd {
 enum LedsCmd {
     /// Show mode and brightness
     Show,
-    /// Global mode: normal shows D14, essential and off hide it
+    /// Global mode: normal shows D14, essential only a fault on it, off hides it
     Mode { mode: LedsMode },
     /// Peak brightness
     Brightness { level: Level },
@@ -542,6 +575,10 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                         "can-bit-rate  {}",
                         bit_rate_name(board.can_bit_rate().await?)
                     );
+                    println!(
+                        "can-id-policy {}",
+                        id_policy_name(board.can_id_policy().await?)
+                    );
                 }
                 SettingsCmd::LedAtBoot { state } => {
                     board.set_led_at_boot(matches!(state, OnOff::On)).await?;
@@ -553,6 +590,10 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 }
                 SettingsCmd::CanBitRate { rate } => {
                     board.set_can_bit_rate((*rate).into()).await?;
+                    println!("{GREEN}stored{GREEN:#}, the CAN link takes it at the next boot");
+                }
+                SettingsCmd::CanIdPolicy { policy } => {
+                    board.set_can_id_policy((*policy).into()).await?;
                     println!("{GREEN}stored{GREEN:#}, the CAN link takes it at the next boot");
                 }
                 SettingsCmd::Reset => {

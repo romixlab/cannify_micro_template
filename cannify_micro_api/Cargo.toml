@@ -1,12 +1,12 @@
 [package]
 name = "cannify_micro_api"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2024"
 description = "WireWeaver API of the cannify_micro firmware"
 
 [package.metadata.wire_weaver]
 # the API's wire version (EVO-31)
-wire = "w1.1"
+wire = "w1.2"
 
 [features]
 # owned (alloc) variants of the API types, for host-side users

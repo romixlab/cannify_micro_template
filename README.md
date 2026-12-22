@@ -131,10 +131,11 @@ cannify counters         # every cnt counter, RAM and backup registers
 cannify counters --reset ram
 cannify log              # the defmt log the board keeps, decoded; the board keeps it as it is
 cannify log -f           # then every new line as it is logged, until Ctrl-C
-cannify settings show    # led-at-boot, can-node-id, can-bit-rate
+cannify settings show    # led-at-boot, can-node-id, can-bit-rate, can-id-policy
 cannify settings led-at-boot on  # D14 lights at boot (try it: plug the USB-C cable in again)
 cannify settings can-node-id 17  # the node id on the CAN bus, from the next boot
 cannify settings can-bit-rate 500k  # 125k, 250k, 500k or 1m, from the next boot
+cannify settings can-id-policy fixed  # keep the node id when another board has it: by-origin, fixed or movable
 cannify settings reset   # every setting back to its default, the label and the CAN settings too
 cannify boot state       # Confirmed: the firmware is the only image
 cannify boot reboot      # reset into the firmware
@@ -186,7 +187,7 @@ hold it solid on or off until the next reset; `cannify settings led-at-boot on` 
 
 ```sh
 cannify leds show               # mode and brightness
-cannify leds mode essential     # hide D14 (normal shows it, off hides it too); RAM only, normal after a reset
+cannify leds mode essential     # hide D14 unless it shows a fault (normal shows it, off hides it always); RAM only
 cannify leds brightness low     # lowest, low, normal, high, highest; RAM only
 cannify leds identify 10        # blink D14 at full brightness for 10 s, then back to its mode
 cannify clock --watch 60        # wait for the lock, then a line a second against this PC's UTC
@@ -212,7 +213,8 @@ refuses to open it.
 The board is also a node of WireWeaver's Chorus bus layer, which reaches a group of boards with one request. Every
 board is in the group `lamps`, so one write of `mode` to `lamps` sets the LED of every board on the bus. The board
 sends a heartbeat every second and answers a host's roll call. A node id or bit rate that a host gives it this way
-takes effect at once, and the settings keep it. [Add your own function](docs/add-your-own-function.md) shows how the
+takes effect at once, and the settings keep it. If D14 blinks fast, another board has this board's node id, and the
+board is silent on CAN until you give it another one. [Add your own function](docs/add-your-own-function.md) shows how the
 bus API works and how to add a function to it.
 
 The board has no bus terminator, so the bus needs 120 Ω at each end. A PC reaches the node through a SocketCAN

@@ -19,7 +19,7 @@
 //! Code running from bank 1 keeps running while bank 2 erases; code placed in bank 2 (an image above half the
 //! flash) stalls like on a single-bank part.
 
-use cannify_micro_api::CanBitRate;
+use cannify_micro_api::{CanBitRate, CanIdPolicy};
 use defmt::{error, info};
 use embassy_stm32::Peri;
 use embassy_stm32::flash::{Blocking, FLASH_BASE, Flash};
@@ -44,6 +44,12 @@ pub struct DeviceSettings {
     /// The CAN bus's bit rate, served as `device.settings.can_bit_rate`; read at boot
     #[setting(slot = 3, default = CanBitRate::Mbps1)]
     pub can_bit_rate: CanBitRate,
+    /// The bus's allocator gave `can_node_id`, nobody set it
+    #[setting(slot = 4, default = false)]
+    pub can_node_id_allocated: bool,
+    /// Whether the node id is fixed, served as `device.settings.can_id_policy`; read at boot
+    #[setting(slot = 5, default = CanIdPolicy::ByOrigin)]
+    pub can_id_policy: CanIdPolicy,
 }
 
 /// embassy-stm32's flash, read through `EccSafeFlash` (a word with an ECC error reads as zeros)

@@ -22,6 +22,8 @@ const PWM_FREQ: Hertz = khz(1);
 
 /// What D14 shows after boot unless `device.settings.led_at_boot` says solid on.
 pub const DEFAULT_MODE: Mode = look::OK.mode;
+/// What D14 shows while the board can't work until a person acts: another board on the CAN bus has its node id.
+pub const FAULT_MODE: Mode = look::ALERT.mode;
 
 static LEDS: Indication<1> = Indication::new();
 

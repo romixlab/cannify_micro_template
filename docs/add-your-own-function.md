@@ -86,7 +86,26 @@ describes:
 - It sends a heartbeat to every node once a second, so a host knows which boards are on the bus.
 - It answers a roll call with its unique id, its firmware version, and its API.
 - It takes a new node id or a new bit rate that a host sends to its unique id, and keeps it in the settings.
-- When it hears another board on its own node id, one of the two boards asks the bus's allocator for a new id.
+- It notices when another board has its node id.
 
-A new node id or bit rate from discovery takes effect at once. A bit rate change of the whole bus takes effect at the
-shared time the host chose, so every board switches together.
+A new node id or bit rate from discovery takes effect at once.
+
+### Two boards with one node id
+
+A node id is fixed or movable, by who gave it. An id that a person set is fixed, and so is the default one. An id that
+the bus's allocator gave may move. `cannify settings can-id-policy fixed` or `movable` overrides this for the board
+from the next boot, and `by-origin` goes back to the default.
+
+Before a board uses a fixed id, it listens for about 1.5 seconds. If another board has the id, the board falls silent
+and D14 blinks fast. It stays silent until a person gives it another id: `cannify settings can-node-id` over USB and a
+reboot, or a host that calls `set_node_id` with the board's unique id over CAN. A board with a movable id asks the
+allocator for a new one instead.
+
+### The bit rate of the whole bus
+
+A host asks every board first whether it can run at the new bit rate. If one refuses, nothing changes. The boards run
+at 125, 250, 500 and 1000 kbit/s with classic frames and refuse any other bit rate, so a switch to 800 kbit/s shows a
+refusal.
+
+At the shared time the host chose, every board takes the new bit rate on trial. The settings keep it only once the host
+has found every board there. Without that, each board returns to the old bit rate after 4 seconds.

@@ -76,6 +76,7 @@ impl ServerState {
         last_reset: bedrock_crash::Snapshot,
         settings: crate::settings::SettingsStore,
         pins: crate::pins::Pins,
+        led_mode: crate::led::Mode,
     ) -> Self {
         // the boot count in the high half: a session of this boot never takes a host's cursor of an earlier boot
         // for its own (the boot count restarts at a power-on, the log store is lost with it then)
@@ -94,7 +95,7 @@ impl ServerState {
             counters_page: [UVlq32(0); ww_counters::MAX_WORDS],
             stream_sessions,
             pins,
-            leds: leds::LedsState::new(),
+            leds: leds::LedsState::new(led_mode),
             clock: clock::ClockState::new(),
         }
     }
@@ -114,14 +115,14 @@ impl ServerState {
     fn led_on(&mut self, _cx: &mut Context<'_, impl EventOut>) -> RpcResult<()> {
         info!("led on");
         cnt!(led_on_calls: u32);
-        crate::led::set(crate::led::Mode::On);
+        self.leds.show(crate::led::Mode::On);
         Ready(())
     }
 
     fn led_off(&mut self, _cx: &mut Context<'_, impl EventOut>) -> RpcResult<()> {
         info!("led off");
         cnt!(led_off_calls: u32);
-        crate::led::set(crate::led::Mode::Off);
+        self.leds.show(crate::led::Mode::Off);
         Ready(())
     }
 }
@@ -294,13 +295,7 @@ pub fn start(
             config.serial_number = Some(embassy_stm32::uid::uid_hex());
         },
     );
-    let settings = state.settings.get();
-    let can = crate::can::init(
-        can,
-        settings.can_node_id,
-        settings.can_bit_rate,
-        link_config(),
-    );
+    let can = crate::can::init(can, state.settings.get(), link_config());
     spawner.spawn(unwrap!(usb_task(usb)));
     spawner.spawn(unwrap!(server_task(
         server.with_medium(Medium::Usb),
@@ -353,11 +348,12 @@ async fn server_task(
                 }
                 // a node id or bit rate from discovery (src/chorus.rs): kept, and the controller set up for it
                 while let Some(event) = can.server.bus_mut().take_event() {
-                    crate::chorus::apply(event, &mut state.settings);
-                    let own = crate::chorus::own(can.server.bus_mut());
-                    can.reconfigure(own, state.settings.get().can_bit_rate)
-                        .await;
+                    crate::chorus::keep(event, &mut state.settings);
+                    can.take(event).await;
                 }
+                // asked each time: a conflict can also end without an event
+                let conflict = crate::chorus::conflict(can.server.bus_mut());
+                state.leds.set_conflict(conflict);
             }
             Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,
             Either4::Fourth(()) => state.settings.persist_if_due().await,

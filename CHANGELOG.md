@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A fixed node id never moves: with another board on it, this one is silent, D14 blinks fast (FW-101).
+- `device.settings.can_id_policy` makes the node id fixed or movable; `cannify_micro_api` 0.3.2, wire `w1.2` (API-84).
+
+### Changed
+
+- A bit rate of the whole bus is on trial until every board is at it, and only then stored (FW-101).
+- WireWeaver 0.16.0 with CBUS-16 and CBUS-17, ww_stdlib 0.17.0; the firmware takes 3,116 B more flash (181,764 B).
+
 ### Fixed
 
 - `just setup` installs probe-rs when it is started from PowerShell 7 on Windows (TPL-8).

@@ -1,6 +1,7 @@
 //! The API over CAN: FDCAN1 on the TCAN1044V transceiver (TX PD1, RX PB8, standby PC13), classic frames, served by
 //! a second `ww_device` server beside USB (src/ww.rs runs both). The node id and the bit rate come from the settings
-//! (`device.settings.can_node_id`, `can_bit_rate`), read once here at boot.
+//! (`device.settings.can_node_id`, `can_bit_rate`), read once here at boot. Later changes come from discovery
+//! ([CanLink::take]).
 //!
 //! The same server takes the bus requests (Chorus, src/chorus.rs) and takes part in discovery.
 //!
@@ -17,13 +18,17 @@ use mcan::config::{GlobalFilter, NonMatchingFilter};
 use mcan::{FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming};
 use static_cell::{ConstStaticCell, StaticCell};
 use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, TxFormat, set_filters};
+use ww_chorus::discovery::Event;
 use ww_device::can::{CanSink, CanSource};
 use ww_device::timed::NoTimed;
 use ww_device::transport::RxFramer;
 use ww_device::ww_link::CanFraming;
-use ww_device::ww_link::can::{CLASSIC_FRAME_LEN, CanFilter, CanNodeId, CanSender};
+use ww_device::ww_link::can::{AnonymousId, CLASSIC_FRAME_LEN, CanFilter, CanNodeId, CanSender};
 use ww_device::{EmbassyClock, FramedRx, FramedTx, Server};
 use ww_tap::NoTap;
+
+use crate::chorus;
+use crate::settings::DeviceSettings;
 
 /// The node id of a board whose settings have none.
 pub const NODE_ID_DEFAULT: u8 = 16;
@@ -69,7 +74,7 @@ pub type CanServer = Server<
     crate::ww::Medium,
     HOSTS,
     NoTimed,
-    crate::chorus::Bus,
+    chorus::Bus,
 >;
 
 static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::new());
@@ -80,16 +85,50 @@ static SERVER: StaticCell<CanServer> = StaticCell::new();
 static STANDBY: StaticCell<Output<'static>> = StaticCell::new();
 
 /// The CAN link: its server, and the controller to set up anew when the node id or the bit rate changes.
+///
+/// The link keeps its own node id and bit rate beside the settings: those also hold what a host stored for the next
+/// boot.
 pub struct CanLink {
     pub server: &'static mut CanServer,
     controller: &'static McanCan,
+    /// The node id the controller takes frames for, also while the node only listens before it uses the id. `None`
+    /// while the node waits for the allocator.
+    own: Option<CanNodeId>,
+    /// The bit rate of the bus, which a failed trial returns to.
+    rate: CanBitRate,
+    /// The bit rate on trial with the whole bus.
+    trial: Option<CanBitRate>,
+    /// What the controller is set up for.
+    running: (Option<CanNodeId>, CanBitRate),
 }
 
 impl CanLink {
+    /// Takes over the node id or the bit rate of `event`. The server moved the link to a new node id already.
+    pub async fn take(&mut self, event: Event) {
+        match event {
+            Event::NodeId(kept) => self.own = kept.and_then(chorus::can_id),
+            // silent with its id kept: nothing to set up
+            Event::IdConflict(_) => {}
+            Event::SetBitRate(rates) => {
+                if let Some(rate) = chorus::bit_rate(rates) {
+                    self.rate = rate;
+                    self.trial = None;
+                }
+            }
+            Event::TryBitRate(rates) => self.trial = chorus::bit_rate(rates),
+            Event::ReturnBitRate => self.trial = None,
+        }
+        let wanted = (self.own, self.trial.unwrap_or(self.rate));
+        // the end of a trial keeps the bit rate the controller is at already
+        if wanted != self.running {
+            self.reconfigure(wanted.0, wanted.1).await;
+        }
+    }
+
     /// Takes the controller off the bus and back with the filters of node `own` and the bit timing of `rate`. A node
     /// without a node id (`None`) takes only the frames to groups and to every node. The frames queued in the
     /// controller go out first (the answer to the request that asked for the change), for at most the send timeout.
-    pub async fn reconfigure(&mut self, own: Option<CanNodeId>, rate: CanBitRate) {
+    async fn reconfigure(&mut self, own: Option<CanNodeId>, rate: CanBitRate) {
         let Some(timing) = bit_timing(rate) else {
             cnt!(can_bit_rate_unknown: u32);
             warn!("can: bit rate unknown, not set");
@@ -106,7 +145,10 @@ impl CanLink {
             })
             .await;
         match result {
-            Ok(()) => info!("can: node {} at {}", own.map(CanNodeId::get), timing),
+            Ok(()) => {
+                self.running = (own, rate);
+                info!("can: node {} at {}", own.map(CanNodeId::get), timing);
+            }
             Err(e) => {
                 cnt!(can_reconfigure_errors: u32);
                 warn!("can: set-up failed: {}", e);
@@ -135,12 +177,11 @@ pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
     NominalBitTiming::new(prescaler, 9, 2, 2).ok()
 }
 
-/// Starts FDCAN1 at the bit rate of the settings and builds the server for node `node_id`. A stored node id out of
+/// Starts FDCAN1 at the bit rate of the settings and builds the server for their node id. A stored node id out of
 /// 1..=63 is replaced by [NODE_ID_DEFAULT], a bit rate this firmware doesn't know (stored by a newer one) by 1 Mbit/s.
 pub fn init(
     p: CanPeripherals,
-    node_id: u8,
-    rate: CanBitRate,
+    settings: &DeviceSettings,
     link_config: ww_device::LinkConfig<'static>,
 ) -> CanLink {
     STANDBY.init(Output::new(p.standby, Level::Low, Speed::Low));
@@ -148,22 +189,27 @@ pub fn init(
     let mut instances = unwrap!(FdCanInstances::new());
     let can = unwrap!(instances.take_enabled(FdCanInstance::FdCan1));
     let mut can = unwrap!(can.into_config_mode());
-    let own = match CanNodeId::new(node_id) {
-        Some(own) => own,
+    let node_id = settings.can_node_id;
+    let kept = match CanNodeId::new(node_id) {
+        Some(own) => chorus::kept_id(own, settings.can_node_id_allocated),
         None => {
             cnt!(can_node_id_invalid: u32);
             warn!(
                 "can: stored node id {} out of range, {} instead",
                 node_id, NODE_ID_DEFAULT
             );
-            unwrap!(CanNodeId::new(NODE_ID_DEFAULT))
+            chorus::kept_id(unwrap!(CanNodeId::new(NODE_ID_DEFAULT)), false)
         }
     };
-    let timing = bit_timing(rate).unwrap_or_else(|| {
-        cnt!(can_bit_rate_unknown: u32);
-        warn!("can: stored bit rate unknown, 1 Mbit/s instead");
-        unwrap!(bit_timing(CanBitRate::Mbps1))
-    });
+    let own = unwrap!(chorus::can_id(kept));
+    let (rate, timing) = match bit_timing(settings.can_bit_rate) {
+        Some(timing) => (settings.can_bit_rate, timing),
+        None => {
+            cnt!(can_bit_rate_unknown: u32);
+            warn!("can: stored bit rate unknown, 1 Mbit/s instead");
+            (CanBitRate::Mbps1, unwrap!(bit_timing(CanBitRate::Mbps1)))
+        }
+    };
     can.set_nominal_bit_timing(timing);
     // only extended data frames reach the 3-frame RX FIFO
     can.set_global_filter(
@@ -188,13 +234,17 @@ pub fn init(
     let (tx, rx) = can.split();
     let buffers = BUFFERS.take();
     let rx = FramedRx::<_, _, RxFramer<'_, CanFraming, CanSender, LEVELS>>::with_slots(
-        CanSource::<_, SOURCES, LEVELS>::new(rx, own).with_groups(),
+        // no address yet: the server gives the link its node id, a fixed one once the node listened for others
+        CanSource::<_, SOURCES, LEVELS>::unaddressed(rx).with_groups(),
         &mut buffers.assembly,
         MAX_MESSAGE_LEN,
     );
-    let tx = FramedTx::new(CanSink::new(tx, own), &mut buffers.tx_frame);
-    info!("can: node {} at {}", own.get(), timing);
     let seed = Instant::now().as_ticks() as u32;
+    let tx = FramedTx::new(
+        CanSink::anonymous(tx, AnonymousId::from_bits(seed)),
+        &mut buffers.tx_frame,
+    );
+    info!("can: node {} at {}", own.get(), timing);
     let server = Server::init_with(
         SERVER.uninit(),
         link_config,
@@ -204,11 +254,15 @@ pub fn init(
         (&mut buffers.scratch, &mut buffers.event_scratch),
         crate::ww::Medium::Can,
         NoTimed,
-        crate::chorus::init(own, seed),
+        chorus::init(kept, settings.can_id_policy, seed),
     );
     CanLink {
         server,
         controller: can,
+        own: Some(own),
+        rate,
+        trial: None,
+        running: (Some(own), rate),
     }
 }
 

@@ -2,7 +2,7 @@
 
 use super::Context;
 use super::ServerState;
-use cannify_micro_api::{CanBitRate, SiliconRevision, Variant};
+use cannify_micro_api::{CanBitRate, CanIdPolicy, SiliconRevision, Variant};
 use cnt::cnt;
 use core::sync::atomic::AtomicU32;
 use embassy_stm32::pac;
@@ -184,7 +184,7 @@ impl ServerState {
         Value(self.settings.get().led_at_boot)
     }
 
-    /// A node id out of 1..=63 is refused; the CAN link takes a new one at the next boot.
+    /// A node id out of 1..=63 is refused; the CAN link takes a new one at the next boot. A person set it from now on.
     pub(super) async fn set_device_settings_can_node_id(
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
@@ -197,7 +197,10 @@ impl ServerState {
                 reason: Detail::text("a CAN node id is 1 to 63"),
             });
         }
-        self.settings.set(|s| s.can_node_id = value);
+        self.settings.set(|s| {
+            s.can_node_id = value;
+            s.can_node_id_allocated = false;
+        });
         match self.persist_settings().await {
             Ok(()) => Set,
             Err(e) => SetError(e),
@@ -236,6 +239,33 @@ impl ServerState {
         _cx: &mut Context<'_, impl EventOut>,
     ) -> GetResult<CanBitRate, CommonError<'_>> {
         Value(self.settings.get().can_bit_rate)
+    }
+
+    /// A policy this firmware doesn't know is refused; the CAN link takes a new one at the next boot.
+    pub(super) async fn set_device_settings_can_id_policy(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+        value: CanIdPolicy,
+    ) -> SetResult<CommonError<'_>> {
+        if matches!(value, CanIdPolicy::Newer(_)) {
+            cnt!(can_id_policy_refused: u32);
+            return SetError(CommonError::InvalidArgument {
+                arg: 0.into(),
+                reason: Detail::text("a policy this firmware doesn't know"),
+            });
+        }
+        self.settings.set(|s| s.can_id_policy = value);
+        match self.persist_settings().await {
+            Ok(()) => Set,
+            Err(e) => SetError(e),
+        }
+    }
+
+    pub(super) async fn get_device_settings_can_id_policy(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+    ) -> GetResult<CanIdPolicy, CommonError<'_>> {
+        Value(self.settings.get().can_id_policy)
     }
 
     pub(super) async fn device_settings_reset(

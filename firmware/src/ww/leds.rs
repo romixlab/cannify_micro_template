@@ -23,38 +23,68 @@ pub(super) struct LedsState {
     brightness: Brightness,
     /// The running identify, for `Busy`.
     identify: Identify<Instant>,
+    /// What D14 shows without a fault: `led_on`, `led_off`, or the mode after boot.
+    shown: led::Mode,
+    /// Another board on the CAN bus has this board's fixed node id: D14 blinks fast instead.
+    conflict: bool,
 }
 
 impl LedsState {
-    pub(super) const fn new() -> Self {
+    pub(super) const fn new(shown: led::Mode) -> Self {
         LedsState {
             mode: Mode::Normal,
             brightness: Brightness::Normal,
             identify: Identify::new(),
+            shown,
+            conflict: false,
         }
+    }
+
+    /// Shows `mode` on D14, after the fault if there is one.
+    pub(super) fn show(&mut self, mode: led::Mode) {
+        self.shown = mode;
+        if !self.conflict {
+            led::set(mode);
+        }
+    }
+
+    /// Whether another board has this board's fixed node id (src/chorus.rs): D14 is the fault lamp then.
+    pub(super) fn set_conflict(&mut self, conflict: bool) {
+        if self.conflict == conflict {
+            return;
+        }
+        self.conflict = conflict;
+        led::set(if conflict {
+            led::FAULT_MODE
+        } else {
+            self.shown
+        });
+        self.update_visible();
+    }
+
+    /// `OnlyEssential` hides D14 as the user LED, not a fault it shows. The board has no other LED.
+    fn update_visible(&self) {
+        led::set_visible(match self.mode {
+            Mode::AllOff => false,
+            Mode::OnlyEssential => self.conflict,
+            // also a mode from a newer host: what it means is unknown, show the LED
+            _ => true,
+        });
     }
 }
 
 // ww_indication::Indication at leds
 impl ServerState {
-    /// `OnlyEssential` hides D14 too: it is the user LED, nothing essential shows on it (the board has no power
-    /// LED, D14 is its only one).
     pub(super) fn set_leds_mode(
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
         value: Mode,
     ) -> SetResult<CommonError<'_>> {
-        let visible = match value {
-            Mode::AllOff | Mode::OnlyEssential => false,
-            Mode::Normal => true,
-            // a mode from a newer host: what it means is unknown, show the LED
-            _ => {
-                cnt!(leds_mode_unknown: u32);
-                true
-            }
-        };
-        led::set_visible(visible);
+        if !matches!(value, Mode::AllOff | Mode::OnlyEssential | Mode::Normal) {
+            cnt!(leds_mode_unknown: u32);
+        }
         self.leds.mode = value;
+        self.leds.update_visible();
         Set
     }
 

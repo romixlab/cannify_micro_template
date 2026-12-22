@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use cannify_micro_client::{
-    BootTarget, Brightness, CanBitRate, Cannify, CounterBuffer, Error, Mode, SiliconRevision,
-    USB_ID, Usb, api_line, clock_line, firmware_line, node_lines, reset_lines,
+    BootTarget, Brightness, CanBitRate, CanIdPolicy, Cannify, CounterBuffer, Error, Mode,
+    SiliconRevision, USB_ID, Usb, api_line, clock_line, firmware_line, node_lines, reset_lines,
 };
 use pyo3::exceptions::{PyConnectionError, PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
@@ -104,7 +104,7 @@ impl Device {
         )
     }
 
-    /// The global indication mode: "normal" shows D14, "essential" and "off" hide it (RAM only, "normal" after a
+    /// The global indication mode: "normal" shows D14, "essential" only a fault on it, "off" hides it (RAM only, "normal" after a
     /// reset).
     #[getter]
     fn leds_mode(&self) -> PyResult<String> {
@@ -360,6 +360,34 @@ impl Device {
             }
         };
         self.block(self.cannify()?.set_can_bit_rate(rate))
+    }
+
+    /// Whether the board keeps its node id when another board on the bus has it too, kept in flash: "by-origin",
+    /// "fixed" or "movable"; the CAN link takes a new one at the next boot.
+    #[getter]
+    fn can_id_policy(&self) -> PyResult<String> {
+        Ok(match self.block(self.cannify()?.can_id_policy())? {
+            CanIdPolicy::ByOrigin => "by-origin",
+            CanIdPolicy::Fixed => "fixed",
+            CanIdPolicy::Movable => "movable",
+            CanIdPolicy::Newer(_) => "newer",
+        }
+        .to_owned())
+    }
+
+    #[setter]
+    fn set_can_id_policy(&self, policy: &str) -> PyResult<()> {
+        let policy = match policy {
+            "by-origin" => CanIdPolicy::ByOrigin,
+            "fixed" => CanIdPolicy::Fixed,
+            "movable" => CanIdPolicy::Movable,
+            _ => {
+                return Err(PyValueError::new_err(
+                    "policy is \"by-origin\", \"fixed\" or \"movable\"",
+                ));
+            }
+        };
+        self.block(self.cannify()?.set_can_id_policy(policy))
     }
 
     /// Every setting back to its default, the label too.

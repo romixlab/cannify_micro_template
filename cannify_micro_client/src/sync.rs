@@ -26,7 +26,7 @@ pub struct ClockCheck {
 }
 
 impl Cannify {
-    /// The global indication mode: `Normal` shows D14, `OnlyEssential` and `AllOff` hide it (RAM only, `Normal` after
+    /// The global indication mode: `Normal` shows D14, `OnlyEssential` only a fault on it, `AllOff` hides it (RAM only, `Normal` after
     /// a reset).
     pub async fn leds_mode(&self) -> Result<Mode> {
         read("Indication::mode", self.raw.leds().read_mode()).await
