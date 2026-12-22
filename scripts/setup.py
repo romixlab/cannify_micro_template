@@ -472,6 +472,8 @@ def main() -> int:
     )
     ap.add_argument("--skip", action="append", default=[], metavar="TOOL", help="leave this step out (repeatable)")
     args = ap.parse_args()
+    # from PowerShell 7 its module path would be inherited, and Windows PowerShell cannot load the modules there
+    os.environ.pop("PSModulePath", None)
 
     p = detect_platform()
     add_cargo_bin_to_path()

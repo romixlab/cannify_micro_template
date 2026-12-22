@@ -9,7 +9,7 @@ on:
   pull_request:
     paths: [scripts/setup.py, justfile, firmware/rust-toolchain.toml, .github/workflows/setup.yml]
   push:
-    branches: [main]
+    branches: [master, next]
     paths: [scripts/setup.py, justfile, firmware/rust-toolchain.toml, .github/workflows/setup.yml]
 
 permissions:
@@ -34,9 +34,11 @@ jobs:
             flags: --no-probe # the ST-LINK driver is a download from st.com
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
-      - uses: extractions/setup-just@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: just@1.59.0
       - run: echo "::notice::${{ env.SKIP_REASON }}"
       - run: just setup ${{ matrix.flags }} ${{ env.SKIP }}
       - run: just setup --check ${{ matrix.flags == '--no-probe' && '--no-probe' || '' }} ${{ env.SKIP }}
