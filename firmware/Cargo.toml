@@ -82,7 +82,7 @@ codegen-units = 1
 debug = 2
 debug-assertions = true
 incremental = false
-opt-level = 3           # embedded dev builds are usually unusable at opt-level 0
+opt-level = "s"         # at 3 the code outgrows flash bank 1 (ES0548 2.2.10, memory.x)
 overflow-checks = true
 
 [profile.release]
