@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - A fixed node id never moves: with another board on it, this one is silent, D14 blinks fast (FW-101).
-- `device.settings.can_id_policy` makes the node id fixed or movable; `cannify_micro_api` 0.3.2, wire `w1.2` (API-84).
+- `device.settings.can_id_policy` makes the node id fixed or movable; `cannify_micro_api` 0.3.3, wire `w1.2` (API-84).
 - The board follows the CAN bus's shared time, or gives it to the others (FW-102).
 
 ### Changed
