@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format follows
 
 - The CAN driver is taken under its new name, `canzone` (FW-102).
 - A bit rate of the whole bus is on trial until every board is at it, and only then stored (FW-101).
-- WireWeaver 0.16.0 with CBUS-16 and CBUS-17, ww_stdlib 0.17.0; the firmware takes 3,116 B more flash (181,764 B).
+- WireWeaver 0.18.0, ww_stdlib 0.19.0 and embedded_bedrock 0.14.0 (FW-102).
+- `cannify` and the Python module read the clock's rate in ppb (FW-102).
 
 ### Fixed
 
