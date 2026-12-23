@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 
 - A fixed node id never moves: with another board on it, this one is silent, D14 blinks fast (FW-101).
