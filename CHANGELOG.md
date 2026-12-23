@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Takes wire_weaver 0.19.0 and canzone 0.5.0; `cannify_micro_api` 0.3.4 and `cannify_micro_bus_api` 0.1.1, same bytes on the wire.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed
