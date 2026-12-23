@@ -8,12 +8,15 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - A fixed node id never moves: with another board on it, this one is silent, D14 blinks fast (FW-101).
-- `device.settings.can_id_policy` makes the node id fixed or movable; `cannify_micro_api` 0.3.2, wire `w1.2` (API-84).
+- `device.settings.can_id_policy` makes the node id fixed or movable; `cannify_micro_api` 0.3.3, wire `w1.2` (API-84).
+- The board follows the CAN bus's shared time, or gives it to the others (FW-102).
 
 ### Changed
 
+- The CAN driver is taken under its new name, `canzone` (FW-102).
 - A bit rate of the whole bus is on trial until every board is at it, and only then stored (FW-101).
-- WireWeaver 0.16.0 with CBUS-16 and CBUS-17, ww_stdlib 0.17.0; the firmware takes 3,116 B more flash (181,764 B).
+- WireWeaver 0.18.0, ww_stdlib 0.19.0 and embedded_bedrock 0.14.0 (FW-102).
+- `cannify` and the Python module read the clock's rate in ppb (FW-102).
 
 ### Fixed
 

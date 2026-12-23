@@ -153,8 +153,8 @@ pub fn clock_line(check: &ClockCheck, steering: Option<&Status>) -> String {
     if let Some(fit) = steering.and_then(|st| st.fit.as_ref()) {
         line.push_str(&format!(
             ", rate {:+.1} ppm, fit rms {:.2} ms",
-            (fit.slope - 1.0) * 1e6,
-            fit.residual_rms / 1e6
+            f64::from(fit.rate_ppb) / 1e3,
+            fit.residual_rms as f64 / 1e6
         ));
     }
     line

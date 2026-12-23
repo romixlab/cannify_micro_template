@@ -1,7 +1,7 @@
 // cannify_micro_bus_api 0.1.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: 474cc0c4246ab964ad25d74c56d62e7beed05d02b4e26df0cdd0264ce7910300
-(magic: 2837124336, ww_self_version: (major: 0, minor: 16, patch: 0), root: (docs: [
+// shrink_wrap sha256: ec51193f42d9e9b02a8db5687a7a66b906ccf1361463b1d541a2ce5fb5268a30
+(magic: 2837124336, ww_self_version: (major: 0, minor: 17, patch: 0), root: (docs: [
     "WireWeaver bus API of the cannify_micro boards on one CAN bus (Chorus), served by `../firmware/src/chorus.rs`.",
     "",
     "A bus API names what the nodes of one bus share: the roles, which are traits with an id in the `ww_global` ledger,",
@@ -44,4 +44,4 @@
     Some((line: 2, revision: 0)),
 ]), settings: None, moved_types: None, detail: None, short_name: None, bus: Some((groups: [
     (ident: "lamps", docs: "Boards whose LEDs follow one command: a write of `mode` to the group sets them all.", role: 0, count: 1, members: 8),
-], sync_points: [])))
+], sync_points: [], liveliness: None)))
