@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
 ### Fixed
 
 - The dev firmware builds for size: at `opt-level = 3` its code outgrew flash bank 1 (FW-102).
