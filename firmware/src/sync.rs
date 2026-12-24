@@ -1,4 +1,4 @@
-//! The shared clock: a host's steer points, or the CAN bus's time master (src/chorus.rs), discipline the local clock
+//! The shared clock: a host's steer points, or the CAN bus's time leader (src/chorus.rs), discipline the local clock
 //! (embassy-time on TIM4) onto UTC, so D14 (src/led.rs) breathes in phase with other boards. Served as `clock`
 //! (`ww_timebase::Clock`) by src/ww/clock.rs; this module only holds the static, as src/led.rs holds the indication.
 //!

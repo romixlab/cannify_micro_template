@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Takes wire_weaver 0.21.0 and ww_stdlib 0.23.0: `ww list` names the board, the bus has a time leader.
+
 ## [0.5.0] - 2026-12-24
 
 ### Changed

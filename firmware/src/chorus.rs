@@ -10,7 +10,7 @@
 //! controller up for them at once. A bit rate of the whole bus comes at the shared time the host chose, on trial: it is
 //! kept only once every board is there.
 //!
-//! The bus also gives the board the time: one board or host is the time master, and the others steer the shared clock
+//! The bus also gives the board the time: one board or host is the time leader, and the others steer the shared clock
 //! (src/sync.rs) by the start of its frames, a few µs apart. The board is the master itself when its clock is the best
 //! one, for example while a PC steers it over USB.
 //!
