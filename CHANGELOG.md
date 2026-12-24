@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Takes wire_weaver 0.21.0 and ww_stdlib 0.23.0: `ww list` names the board, the bus has a time leader.
+- Takes wire_weaver 0.21.0 and ww_stdlib 0.23.0; the bus's time master is now called time leader.
 
 ## [0.5.0] - 2026-12-24
 
