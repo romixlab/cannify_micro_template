@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Changed
 
 - **Breaking:** takes wire_weaver 0.20.0: a `ww` or program built with 0.19 no longer connects; update both.
