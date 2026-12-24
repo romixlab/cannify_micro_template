@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-25
+
 ### Changed
 
 - Takes wire_weaver 0.21.0 and ww_stdlib 0.23.0; the bus's time master is now called time leader.
