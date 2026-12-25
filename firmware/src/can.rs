@@ -121,6 +121,11 @@ impl CanLink {
         self.controller.take_rx_queue_peak()
     }
 
+    /// The controller, for a task that watches its error state.
+    pub fn controller(&self) -> &'static McanCan {
+        self.controller
+    }
+
     /// Errors on the bus the controller saw since the last call.
     pub fn bus_errors(&self) -> u8 {
         self.controller.lock(|can| can.error_counters().error_logging).unwrap_or_default()

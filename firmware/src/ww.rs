@@ -303,6 +303,7 @@ pub fn start(
     );
     let can = crate::can::init(can, state.settings.get());
     spawner.spawn(unwrap!(ask_other_task()));
+    spawner.spawn(unwrap!(bus_off_task(can.controller())));
     for task in 0..can_peer_test::CALLERS {
         spawner.spawn(unwrap!(calls_task(task as u8)));
     }
@@ -320,6 +321,24 @@ pub const OTHER_NODE: u8 = 30;
 #[embassy_executor::task(pool_size = can_peer_test::CALLERS)]
 async fn calls_task(task: u8) {
     can_peer_test::calls(task, OTHER_NODE).await;
+}
+
+/// Counts how often the controller went bus-off or stopped sending active error flags.
+#[embassy_executor::task]
+async fn bus_off_task(controller: &'static wire_weaver_can_mcan::McanCan) {
+    let (mut was_off, mut was_passive) = (false, false);
+    loop {
+        let seen = controller.lock(|can| (can.is_bus_off(), can.error_counters().transmit >= 128));
+        let (is_off, is_passive) = seen.unwrap_or_default();
+        if is_off && !was_off {
+            cnt!(can_bus_off: u32);
+        }
+        if is_passive && !was_passive {
+            cnt!(can_tx_passive: u32);
+        }
+        (was_off, was_passive) = (is_off, is_passive);
+        Timer::after_micros(250).await;
+    }
 }
 
 #[embassy_executor::task]
