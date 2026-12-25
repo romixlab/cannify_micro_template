@@ -19,7 +19,7 @@ use embassy_stm32::timer::low_level::Timer as LowLevelTimer;
 use embassy_stm32::{Peri, interrupt, peripherals};
 use embassy_time::Instant;
 use static_cell::{ConstStaticCell, StaticCell};
-use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, TxFormat, set_filters};
+use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, RxQueue, TxFormat, set_filters};
 use ww_chorus::discovery::Event;
 use ww_device::can::{CanSink, CanSource};
 use ww_device::timed::NoTimed;
@@ -42,6 +42,8 @@ const LEVELS: usize = 3;
 const SOURCES: usize = 64;
 /// Hosts served at once over CAN, a session each.
 const HOSTS: usize = 2;
+/// Received frames the board keeps until its server reads them: 4 messages of 100 bytes.
+const RX_FRAMES: usize = 64;
 
 /// The CAN server's buffers, in place in a static.
 struct Buffers {
@@ -81,6 +83,8 @@ pub type CanServer = Server<
 
 static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::new());
 static CAN: StaticCell<McanCan> = StaticCell::new();
+/// Received frames that wait while the server sends or runs a handler. Each takes 32 bytes of RAM.
+static RX_QUEUE: ConstStaticCell<RxQueue<RX_FRAMES>> = ConstStaticCell::new(RxQueue::new());
 /// The server with its session table, built in place.
 static SERVER: StaticCell<CanServer> = StaticCell::new();
 /// The transceiver's STB pin, low (normal mode) for as long as the firmware runs.
@@ -206,7 +210,7 @@ fn frame_clock() -> (ww_device::Instant, u16) {
 pub fn init(
     p: CanPeripherals,
     settings: &DeviceSettings,
-    link_config: ww_device::LinkConfig<'static>,
+    mut link_config: ww_device::LinkConfig<'static>,
 ) -> CanLink {
     STANDBY.init(Output::new(p.standby, Level::Low, Speed::Low));
     start_frame_clock(p.tim3);
@@ -250,7 +254,8 @@ pub fn init(
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
     ));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
-    let can = CAN.init(McanCan::new(can, TxFormat::Classic).with_timestamps(frame_clock));
+    let can = CAN
+        .init(McanCan::new(can, TxFormat::Classic, RX_QUEUE.take()).with_timestamps(frame_clock));
     // SAFETY: both handlers below only call the driver's interrupt handler
     unsafe {
         cortex_m::peripheral::NVIC::unmask(embassy_stm32::pac::Interrupt::TIM16_FDCAN_IT0);
@@ -271,6 +276,8 @@ pub fn init(
         &mut buffers.tx_frame,
     );
     info!("can: node {} at {}", own.get(), timing);
+    // each host's share of the queue, less a ping
+    link_config.rx_frames = (RX_FRAMES / HOSTS - 1) as u8;
     let server = Server::init_with(
         SERVER.uninit(),
         link_config,
