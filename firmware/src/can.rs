@@ -248,7 +248,6 @@ pub fn init(
             .set_reject_remote_standard_frames(true)
             .set_reject_remote_extended_frames(true),
     );
-    can.set_automatic_bus_off_recovery(true);
     unwrap!(set_filters(
         &mut can,
         &[CanFilter::to_node(own), CanFilter::MULTICAST]

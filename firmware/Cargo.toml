@@ -66,7 +66,7 @@ ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = fal
 ww_stream = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["persistent-ram"] }
 wire_weaver_usb_embassy = { git = "https://github.com/vhrdtech/wire_weaver" }
 # the API over CAN as well (src/can.rs): FDCAN1 through the canzone driver, framed by ww_device::can
-canzone = { version = "0.5.0", git = "https://github.com/romixlab/canzone", features = ["g0", "embassy", "defmt"] }
+canzone = { version = "0.5.1", git = "https://github.com/romixlab/canzone", features = ["g0", "embassy", "defmt"] }
 wire_weaver_can_mcan = { git = "https://github.com/vhrdtech/wire_weaver", features = ["g0", "defmt"] }
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", features = ["defmt", "embassy-time", "chorus"] }
 # the node on the bus and its discovery (src/chorus.rs)
