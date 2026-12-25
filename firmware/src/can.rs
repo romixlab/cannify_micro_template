@@ -199,8 +199,8 @@ pub struct CanPeripherals {
     pub tim3: Peri<'static, peripherals::TIM3>,
 }
 
-/// The nominal bit timing of `rate` from the 12 MHz FDCAN kernel clock (main.rs): 12 time quanta of `12 / rate`
-/// clocks each (sync 1, seg1 9, seg2 2), sampled at 83 %. `None` for a rate this firmware doesn't know.
+/// The nominal bit timing of `rate` from the 40 MHz FDCAN kernel clock (main.rs): 40 time quanta
+/// (sync 1, seg1 32, seg2 7), sampled at 82.5 %. `None` for a rate this firmware doesn't know.
 pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
     let prescaler = match rate {
         CanBitRate::Kbps125 => 8,
@@ -209,7 +209,7 @@ pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
         CanBitRate::Mbps1 => 1,
         CanBitRate::Newer(_) => return None,
     };
-    NominalBitTiming::new(prescaler, 9, 2, 2).ok()
+    NominalBitTiming::new(prescaler, 32, 7, 7).ok()
 }
 
 /// TIM3 free-running at 1 MHz over 16 bits: the controller notes its count at the start of every frame, for the bus's
@@ -266,9 +266,9 @@ pub fn init(
         }
     };
     can.set_nominal_bit_timing(timing);
-    // 2 Mbit/s from 12 MHz: 6 tq, sampled at 83 %, as canzone's hil/b129 runs it
-    let tdc = unwrap!(TransceiverDelayCompensation::new(5, 0));
-    can.set_data_bit_timing(unwrap!(unwrap!(DataBitTiming::new(1, 4, 1, 1)).with_tdc(tdc)));
+    // 5 Mbit/s from 40 MHz: 8 tq, sampled at 75 %, the second sample point there too
+    let tdc = unwrap!(TransceiverDelayCompensation::new(6, 0));
+    can.set_data_bit_timing(unwrap!(unwrap!(DataBitTiming::new(1, 5, 2, 2)).with_tdc(tdc)));
     can.set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS);
     can.set_timestamp_counter_source(TimestampSource::FromTIM3);
     // only extended data frames reach the 3-frame RX FIFO
