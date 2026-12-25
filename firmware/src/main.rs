@@ -17,7 +17,9 @@ use cnt::cnt; // cnt::bkp_cnt! for counters in backup registers
 use defmt::{error, info, unwrap};
 
 use cortex_m_rt::exception;
-use embassy_stm32::rcc::{Hse, HseMode, Pll, PllMul, PllPreDiv, PllRDiv, PllSource, Sysclk};
+use embassy_stm32::rcc::{
+    Hse, HseMode, Pll, PllMul, PllPreDiv, PllQDiv, PllRDiv, PllSource, Sysclk,
+};
 use embassy_stm32::rcc::{Hsi48Config, mux};
 use embassy_time::Timer;
 
@@ -31,24 +33,24 @@ async fn main(spawner: embassy_executor::Spawner) {
     boot::log(&early);
     let last_reset = last_reset::boot(); // reset cause and crash record (src/last_reset.rs), logged
     let mut config = embassy_stm32::Config::default();
-    // Clock tree: the 12 MHz crystal Y2 (HSE) feeds the PLL: 12 MHz / 1 * 16 = 192 MHz VCO, R divider 3 = 64 MHz
+    // Clock tree: the 12 MHz crystal Y2 (HSE) feeds the PLL: 12 MHz / 3 * 80 = 320 MHz VCO, R divider 5 = 64 MHz
     // system clock, the chip's maximum. AHB and APB run at 64 MHz too (embassy's default prescalers). The FDCAN
-    // kernel clock is the crystal itself, as canzone's hil/b129 runs it: 12 MHz gives exact bit times for the usual
-    // rates.
+    // kernel clock is the PLL's Q output, 320 MHz / 8 = 40 MHz: exact bit times for the usual rates, 5 and 8 Mbit/s
+    // of CAN FD among them.
     config.rcc.hse = Some(Hse {
         freq: embassy_stm32::time::Hertz::mhz(12),
         mode: HseMode::Oscillator,
     });
     config.rcc.pll = Some(Pll {
         source: PllSource::HSE,
-        prediv: PllPreDiv::DIV1,
-        mul: PllMul::MUL16,
+        prediv: PllPreDiv::DIV3,
+        mul: PllMul::MUL80,
         divp: None,
-        divq: None,
-        divr: Some(PllRDiv::DIV3),
+        divq: Some(PllQDiv::DIV8),
+        divr: Some(PllRDiv::DIV5),
     });
     config.rcc.sys = Sysclk::PLL1_R;
-    config.rcc.mux.fdcansel = embassy_stm32::rcc::mux::Fdcansel::HSE;
+    config.rcc.mux.fdcansel = embassy_stm32::rcc::mux::Fdcansel::PLL1_Q;
     // USB clock: HSI48, trimmed by CRS from USB start-of-frame packets
     config.rcc.hsi48 = Some(Hsi48Config {
         sync_from_usb: true,

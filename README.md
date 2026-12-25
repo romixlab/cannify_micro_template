@@ -54,7 +54,7 @@ CC lines pulled up), U7 routes SWD to the connector's SBU pins instead.
 
 **CAN:** FDCAN1 TX on PD1, RX on **PB8** (the board's CubeMX file says PD0: the schematic and the board have PB8),
 the transceiver's STB on PC13: low for normal mode, high or floating leaves it in standby, and there is no resistor
-on it. The clock tree runs the FDCAN kernel from the 12 MHz crystal. The firmware serves its API over CAN as well as
+on it. The FDCAN kernel runs at 40 MHz from the PLL. The firmware serves its API over CAN as well as
 over USB, see [CAN](#can).
 
 **D14, the user LED:** blue, PB14 drives it through R27 (1k69), high lights it. PB14 is `TIM15_CH1` (alternate
