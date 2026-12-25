@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Over CAN, the board no longer drops the first request of about 1 in 64 new connections (wire_weaver 0.22.3).
+
 ## [0.5.3] - 2026-12-25
 
 ### Fixed
