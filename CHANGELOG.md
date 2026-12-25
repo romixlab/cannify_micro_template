@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-25
+
 ### Fixed
 
 - After a CAN bus fault the board waits 10 to 200 ms before it returns, and no longer disturbs a faulty bus constantly.
