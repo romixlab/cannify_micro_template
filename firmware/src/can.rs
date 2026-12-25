@@ -9,7 +9,7 @@
 //! or to every node (`wire_weaver_can_mcan::set_filters`), and rejects the rest. The board has no bus terminator.
 
 use cannify_micro_api::CanBitRate;
-use canzone::config::{GlobalFilter, NonMatchingFilter, TimestampSource};
+use canzone::config::{DataBitTiming, FrameTransmissionConfig, GlobalFilter, NonMatchingFilter, TimestampSource, TransceiverDelayCompensation};
 use canzone::{FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming};
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
@@ -25,8 +25,8 @@ use ww_device::can::{CanSink, CanSource};
 use ww_device::client::Peers;
 use ww_device::timed::NoTimed;
 use ww_device::transport::{MessageTx, RxFramer};
-use ww_device::ww_link::CanFraming;
-use ww_device::ww_link::can::{AnonymousId, CLASSIC_FRAME_LEN, CanFilter, CanNodeId, CanSender};
+use ww_device::ww_link::CanFdFraming;
+use ww_device::ww_link::can::{AnonymousId, CanFilter, CanNodeId, CanSender};
 use ww_device::{EmbassyClock, FramedRx, FramedTx, Server};
 use ww_tap::NoTap;
 
@@ -46,10 +46,13 @@ const HOSTS: usize = 2;
 /// Received frames the board keeps until its server reads them: 4 messages of 100 bytes.
 const RX_FRAMES: usize = 64;
 
+/// The longest CAN FD frame.
+const FRAME_LEN: usize = 64;
+
 /// The CAN server's buffers, in place in a static.
 struct Buffers {
-    tx_frame: [u8; CLASSIC_FRAME_LEN],
-    assembly: [u8; LEVELS * MAX_MESSAGE_LEN + CLASSIC_FRAME_LEN],
+    tx_frame: [u8; FRAME_LEN],
+    assembly: [u8; LEVELS * MAX_MESSAGE_LEN + FRAME_LEN],
     scratch: [u8; MAX_MESSAGE_LEN],
     event_scratch: [u8; MAX_MESSAGE_LEN],
 }
@@ -57,8 +60,8 @@ struct Buffers {
 impl Buffers {
     const fn new() -> Self {
         Self {
-            tx_frame: [0; CLASSIC_FRAME_LEN],
-            assembly: [0; LEVELS * MAX_MESSAGE_LEN + CLASSIC_FRAME_LEN],
+            tx_frame: [0; FRAME_LEN],
+            assembly: [0; LEVELS * MAX_MESSAGE_LEN + FRAME_LEN],
             scratch: [0; MAX_MESSAGE_LEN],
             event_scratch: [0; MAX_MESSAGE_LEN],
         }
@@ -66,15 +69,15 @@ impl Buffers {
 }
 
 /// The API served over CAN, with the board's node on the bus.
-type Tx = FramedTx<'static, CanSink<McanTx<'static>>>;
+type Tx = FramedTx<'static, CanSink<McanTx<'static>, CanFdFraming>>;
 pub type CanServer = Server<
     'static,
     Tx,
     FramedRx<
         'static,
-        CanSource<McanRx<'static>, SOURCES, LEVELS>,
+        CanSource<McanRx<'static>, SOURCES, LEVELS, CanFdFraming>,
         NoTap,
-        RxFramer<'static, CanFraming, CanSender, LEVELS>,
+        RxFramer<'static, CanFdFraming, CanSender, LEVELS>,
     >,
     EmbassyClock,
     crate::ww::Medium,
@@ -93,7 +96,7 @@ pub type CanServer = Server<
 static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::new());
 static CAN: StaticCell<McanCan> = StaticCell::new();
 /// Received frames that wait while the server sends or runs a handler: 4 messages of 100 bytes, 2 KB of RAM.
-static RX_QUEUE: ConstStaticCell<RxQueue<64>> = ConstStaticCell::new(RxQueue::new());
+static RX_QUEUE: ConstStaticCell<RxQueue<64, 64>> = ConstStaticCell::new(RxQueue::new());
 /// The server with its session table, built in place.
 static SERVER: StaticCell<CanServer> = StaticCell::new();
 /// The transceiver's STB pin, low (normal mode) for as long as the firmware runs.
@@ -263,6 +266,10 @@ pub fn init(
         }
     };
     can.set_nominal_bit_timing(timing);
+    // 2 Mbit/s from 12 MHz: 6 tq, sampled at 83 %, as canzone's hil/b129 runs it
+    let tdc = unwrap!(TransceiverDelayCompensation::new(5, 0));
+    can.set_data_bit_timing(unwrap!(unwrap!(DataBitTiming::new(1, 4, 1, 1)).with_tdc(tdc)));
+    can.set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS);
     can.set_timestamp_counter_source(TimestampSource::FromTIM3);
     // only extended data frames reach the 3-frame RX FIFO
     can.set_global_filter(
@@ -276,7 +283,7 @@ pub fn init(
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
     ));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
-    let can = CAN.init(McanCan::new(can, TxFormat::Classic, RX_QUEUE.take()).with_timestamps(frame_clock));
+    let can = CAN.init(McanCan::new(can, TxFormat::Fd { bit_rate_switching: true }, RX_QUEUE.take()).with_timestamps(frame_clock));
     // SAFETY: both handlers below only call the driver's interrupt handler
     unsafe {
         cortex_m::peripheral::NVIC::unmask(embassy_stm32::pac::Interrupt::TIM16_FDCAN_IT0);
@@ -285,9 +292,9 @@ pub fn init(
 
     let (tx, rx) = can.split();
     let buffers = BUFFERS.take();
-    let rx = FramedRx::<_, _, RxFramer<'_, CanFraming, CanSender, LEVELS>>::with_slots(
+    let rx = FramedRx::<_, _, RxFramer<'_, CanFdFraming, CanSender, LEVELS>>::with_slots(
         // no address yet: the server gives the link its node id, a fixed one once the node listened for others
-        CanSource::<_, SOURCES, LEVELS>::unaddressed(rx).with_groups(),
+        CanSource::<_, SOURCES, LEVELS, CanFdFraming>::unaddressed(rx).with_groups(),
         &mut buffers.assembly,
         MAX_MESSAGE_LEN,
     );
