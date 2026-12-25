@@ -19,11 +19,12 @@ use embassy_stm32::timer::low_level::Timer as LowLevelTimer;
 use embassy_stm32::{Peri, interrupt, peripherals};
 use embassy_time::Instant;
 use static_cell::{ConstStaticCell, StaticCell};
-use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, TxFormat, set_filters};
+use wire_weaver_can_mcan::{McanCan, McanRx, McanTx, RxQueue, TxFormat, set_filters};
 use ww_chorus::discovery::Event;
 use ww_device::can::{CanSink, CanSource};
+use ww_device::client::Peers;
 use ww_device::timed::NoTimed;
-use ww_device::transport::RxFramer;
+use ww_device::transport::{MessageTx, RxFramer};
 use ww_device::ww_link::CanFraming;
 use ww_device::ww_link::can::{AnonymousId, CLASSIC_FRAME_LEN, CanFilter, CanNodeId, CanSender};
 use ww_device::{EmbassyClock, FramedRx, FramedTx, Server};
@@ -63,9 +64,10 @@ impl Buffers {
 }
 
 /// The API served over CAN, with the board's node on the bus.
+type Tx = FramedTx<'static, CanSink<McanTx<'static>>>;
 pub type CanServer = Server<
     'static,
-    FramedTx<'static, CanSink<McanTx<'static>>>,
+    Tx,
     FramedRx<
         'static,
         CanSource<McanRx<'static>, SOURCES, LEVELS>,
@@ -77,10 +79,19 @@ pub type CanServer = Server<
     HOSTS,
     NoTimed,
     chorus::Bus,
+    Peers<
+        'static,
+        <Tx as MessageTx>::Key,
+        <Tx as MessageTx>::PeerState,
+        { can_peer_test::CALLERS + 1 },
+        1,
+    >,
 >;
 
 static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::new());
 static CAN: StaticCell<McanCan> = StaticCell::new();
+/// Received frames that wait while the server sends or runs a handler: 4 messages of 100 bytes, 2 KB of RAM.
+static RX_QUEUE: ConstStaticCell<RxQueue<64>> = ConstStaticCell::new(RxQueue::new());
 /// The server with its session table, built in place.
 static SERVER: StaticCell<CanServer> = StaticCell::new();
 /// The transceiver's STB pin, low (normal mode) for as long as the firmware runs.
@@ -105,6 +116,16 @@ pub struct CanLink {
 }
 
 impl CanLink {
+    /// The most frames that waited since the last call.
+    pub fn rx_queue_peak(&self) -> usize {
+        self.controller.take_rx_queue_peak()
+    }
+
+    /// Errors on the bus the controller saw since the last call.
+    pub fn bus_errors(&self) -> u8 {
+        self.controller.lock(|can| can.error_counters().error_logging).unwrap_or_default()
+    }
+
     /// Takes over the node id or the bit rate of `event`. The server moved the link to a new node id already.
     pub async fn take(&mut self, event: Event) {
         match event {
@@ -206,7 +227,6 @@ fn frame_clock() -> (ww_device::Instant, u16) {
 pub fn init(
     p: CanPeripherals,
     settings: &DeviceSettings,
-    link_config: ww_device::LinkConfig<'static>,
 ) -> CanLink {
     STANDBY.init(Output::new(p.standby, Level::Low, Speed::Low));
     start_frame_clock(p.tim3);
@@ -250,7 +270,7 @@ pub fn init(
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
     ));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
-    let can = CAN.init(McanCan::new(can, TxFormat::Classic).with_timestamps(frame_clock));
+    let can = CAN.init(McanCan::new(can, TxFormat::Classic, RX_QUEUE.take()).with_timestamps(frame_clock));
     // SAFETY: both handlers below only call the driver's interrupt handler
     unsafe {
         cortex_m::peripheral::NVIC::unmask(embassy_stm32::pac::Interrupt::TIM16_FDCAN_IT0);
@@ -271,16 +291,20 @@ pub fn init(
         &mut buffers.tx_frame,
     );
     info!("can: node {} at {}", own.get(), timing);
-    let server = Server::init_with(
+    let other = unwrap!(CanNodeId::new(crate::ww::OTHER_NODE));
+    let server = Server::init_with_peers(
         SERVER.uninit(),
-        link_config,
+        can_peer_test::link_config(),
         tx,
         rx,
         EmbassyClock,
         (&mut buffers.scratch, &mut buffers.event_scratch),
         crate::ww::Medium::Can,
-        NoTimed,
-        chorus::init(kept, settings.can_id_policy, seed),
+        (
+            NoTimed,
+            chorus::init(kept, settings.can_id_policy, seed),
+            Peers::new(can_peer_test::peer_link(other)),
+        ),
     );
     CanLink {
         server,

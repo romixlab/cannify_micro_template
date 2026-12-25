@@ -14,7 +14,7 @@ mod leds;
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either4, select4};
+use embassy_futures::select::{Either, Either4, select, select4};
 use embassy_stm32::{Peri, bind_interrupts, peripherals, usb};
 use embassy_time::{Instant, Timer};
 use static_cell::StaticCell;
@@ -66,6 +66,8 @@ pub struct ServerState {
     /// `clock`: the sync line's configuration (always `Off`) and whether `time_map` is subscribed; the shared clock
     /// itself is `crate::sync::SYNC`, read by the LED task too
     clock: clock::ClockState,
+    /// What the other board calls over CAN, in place of this API.
+    peer_board: can_peer_test::Board,
 }
 
 /// The chip's unique id, read once
@@ -97,6 +99,7 @@ impl ServerState {
             pins,
             leds: leds::LedsState::new(led_mode),
             clock: clock::ClockState::new(),
+            peer_board: can_peer_test::Board::new(crate::can::NODE_ID_DEFAULT),
         }
     }
 
@@ -218,6 +221,9 @@ impl WireWeaverAsyncApiBackend for ServerState {
         data: &[u8],
         scratch: &'a mut [u8],
     ) -> Result<&'a [u8], shrink_wrap::Error> {
+        if medium == Medium::Can {
+            return self.peer_board.process(origin, out, data, scratch).await;
+        }
         self.process_request_from(origin, data, scratch, out, medium)
             .await
     }
@@ -295,13 +301,30 @@ pub fn start(
             config.serial_number = Some(embassy_stm32::uid::uid_hex());
         },
     );
-    let can = crate::can::init(can, state.settings.get(), link_config());
+    let can = crate::can::init(can, state.settings.get());
+    spawner.spawn(unwrap!(ask_other_task()));
+    for task in 0..can_peer_test::CALLERS {
+        spawner.spawn(unwrap!(calls_task(task as u8)));
+    }
     spawner.spawn(unwrap!(usb_task(usb)));
     spawner.spawn(unwrap!(server_task(
         server.with_medium(Medium::Usb),
         can,
         state
     )));
+}
+
+/// The B135B's node id.
+pub const OTHER_NODE: u8 = 30;
+
+#[embassy_executor::task(pool_size = can_peer_test::CALLERS)]
+async fn calls_task(task: u8) {
+    can_peer_test::calls(task, OTHER_NODE).await;
+}
+
+#[embassy_executor::task]
+async fn ask_other_task() {
+    can_peer_test::ask_other().await;
 }
 
 #[embassy_executor::task]
@@ -321,15 +344,34 @@ async fn server_task(
 ) {
     let mut stream_buf = [0u8; STREAM_BUF_LEN];
     let mut next_pump = Instant::now() + crate::log::PUMP_PERIOD;
+    let mut looped = Instant::now();
     loop {
-        match select4(
+        // how long the last pass kept the CAN server from reading, and what the driver lost meanwhile
+        let pass = looped.elapsed().as_millis();
+        if pass >= 5 {
+            cnt!(can_pass_5_ms: u32);
+        }
+        if pass >= 10 {
+            cnt!(can_pass_10_ms: u32);
+        }
+        can_peer_test::count_losses(can.server.rx_mut().source_mut().stats());
+        match can.rx_queue_peak() {
+            0..16 => {}
+            16..32 => { cnt!(can_queue_16: u32); }
+            32..48 => { cnt!(can_queue_32: u32); }
+            48..64 => { cnt!(can_queue_48: u32); }
+            _ => { cnt!(can_queue_full: u32); }
+        }
+        cnt!(can_bus_errors: u32 += u32::from(can.bus_errors()));
+        let ready = select4(
             usb.wait(),
-            can.server.wait(),
+            select(can.server.wait(), can_peer_test::answer()),
             Timer::at(next_pump),
             Timer::at(state.settings.due_at()),
         )
-        .await
-        {
+        .await;
+        looped = Instant::now();
+        match ready {
             Either4::First(ready) => {
                 if let Some(event) = usb.handle(ready, &mut state).await {
                     info!("usb: {:?}", event);
@@ -339,7 +381,10 @@ async fn server_task(
                     }
                 }
             }
-            Either4::Second(ready) => {
+            Either4::Second(Either::Second(answer)) => {
+                can_peer_test::send_answer(&mut can.server.sink(), answer).await;
+            }
+            Either4::Second(Either::First(ready)) => {
                 if let Some(event) = can.server.handle(ready, &mut state).await {
                     info!("can: {:?}", event);
                     if matches!(event.event, LinkEvent::Down(_)) {
