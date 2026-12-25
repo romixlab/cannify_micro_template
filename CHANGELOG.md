@@ -5,6 +5,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- After a CAN bus fault the board waits 10 to 200 ms before it returns, and no longer disturbs a faulty bus constantly.
+
+### Changed
+
+- The CAN controller runs at 40 MHz instead of 12 MHz, fast enough for CAN FD at 5 Mbit/s.
+
 ## [0.5.2] - 2026-12-25
 
 ### Fixed

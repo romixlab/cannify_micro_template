@@ -172,8 +172,8 @@ pub struct CanPeripherals {
     pub tim3: Peri<'static, peripherals::TIM3>,
 }
 
-/// The nominal bit timing of `rate` from the 12 MHz FDCAN kernel clock (main.rs): 12 time quanta of `12 / rate`
-/// clocks each (sync 1, seg1 9, seg2 2), sampled at 83 %. `None` for a rate this firmware doesn't know.
+/// The nominal bit timing of `rate` from the 40 MHz FDCAN kernel clock (main.rs): 40 time quanta
+/// (sync 1, seg1 32, seg2 7), sampled at 82.5 %. `None` for a rate this firmware doesn't know.
 pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
     let prescaler = match rate {
         CanBitRate::Kbps125 => 8,
@@ -182,7 +182,7 @@ pub fn bit_timing(rate: CanBitRate) -> Option<NominalBitTiming> {
         CanBitRate::Mbps1 => 1,
         CanBitRate::Newer(_) => return None,
     };
-    NominalBitTiming::new(prescaler, 9, 2, 2).ok()
+    NominalBitTiming::new(prescaler, 32, 7, 7).ok()
 }
 
 /// TIM3 free-running at 1 MHz over 16 bits: the controller notes its count at the start of every frame, for the bus's
@@ -248,7 +248,6 @@ pub fn init(
             .set_reject_remote_standard_frames(true)
             .set_reject_remote_extended_frames(true),
     );
-    can.set_automatic_bus_off_recovery(true);
     unwrap!(set_filters(
         &mut can,
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
