@@ -5,6 +5,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-25
+
+### Fixed
+
+- Over CAN, the board no longer loses requests that arrive while it sends an answer.
+
+### Changed
+
+- Takes wire_weaver 0.22.0 and ww_stdlib 0.24.0; `can.rs` declares the queue of received CAN frames.
+
 ## [0.5.1] - 2026-12-25
 
 ### Changed

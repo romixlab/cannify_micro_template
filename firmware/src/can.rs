@@ -43,6 +43,8 @@ const LEVELS: usize = 3;
 const SOURCES: usize = 64;
 /// Hosts served at once over CAN, a session each.
 const HOSTS: usize = 2;
+/// Received frames the board keeps until its server reads them: 4 messages of 100 bytes.
+const RX_FRAMES: usize = 64;
 
 /// The CAN server's buffers, in place in a static.
 struct Buffers {
@@ -269,7 +271,6 @@ pub fn init(
             .set_reject_remote_standard_frames(true)
             .set_reject_remote_extended_frames(true),
     );
-    can.set_automatic_bus_off_recovery(true);
     unwrap!(set_filters(
         &mut can,
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
