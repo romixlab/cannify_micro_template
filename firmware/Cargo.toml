@@ -71,6 +71,7 @@ wire_weaver_can_mcan = { git = "https://github.com/vhrdtech/wire_weaver", featur
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", features = ["defmt", "embassy-time", "chorus"] }
 # the node on the bus and its discovery (src/chorus.rs)
 ww_chorus = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+can_peer_test = { path = "../../can_peer_test" }
 ww_tap = { git = "https://github.com/vhrdtech/wire_weaver" } # NoTap: no frame tap on the CAN receive path
 
 [build-dependencies]
