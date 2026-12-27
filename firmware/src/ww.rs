@@ -378,7 +378,7 @@ async fn server_task(
             0..16 => {}
             16..32 => { cnt!(can_queue_16: u32); }
             32..48 => { cnt!(can_queue_32: u32); }
-            48..64 => { cnt!(can_queue_48: u32); }
+            n if n < crate::can::RX_FRAMES => { cnt!(can_queue_48: u32); }
             _ => { cnt!(can_queue_full: u32); }
         }
         cnt!(can_bus_errors: u32 += u32::from(can.bus_errors()));

@@ -16,12 +16,26 @@ use ww_pin_diag::{Interned, Level, PinDiagError, Point, PointCaps, PointState};
 
 /// Calls `$m!(args.., NAME: CAPS, ...)` with every point, in id order: the one list of the pins `pins` serves.
 /// Names are the chip's pin names, as the board description and `ww pins tui` know them.
+#[cfg(not(feature = "peer-bus2"))]
 macro_rules! with_points {
     ($($m:ident)::+!($($args:tt)*)) => {
         $($m)::+! {$($args)*
             PA0: FREE, PA1: FREE, PA2: FREE, PA3: FREE, PA4: FREE, PA5: FREE, PA6: FREE, PA7: FREE, PA8: FREE,
             PA9: FREE, PA10: FREE, PA15: FREE,
             PB0: FREE, PB1: FREE, PB3: FREE, PB4: FREE, PB5: FREE, PB6: FREE, PB7: FREE, PB9: FREE, PB11: FREE,
+            PB12: FREE, PB13: FREE, PB15: FREE,
+            PD0: FREE, PD2: FREE, PD3: FREE,
+        }
+    };
+}
+/// The same without PB5 and PB6, the wire of the second CAN controller (src/bus2.rs): a host must not drive it.
+#[cfg(feature = "peer-bus2")]
+macro_rules! with_points {
+    ($($m:ident)::+!($($args:tt)*)) => {
+        $($m)::+! {$($args)*
+            PA0: FREE, PA1: FREE, PA2: FREE, PA3: FREE, PA4: FREE, PA5: FREE, PA6: FREE, PA7: FREE, PA8: FREE,
+            PA9: FREE, PA10: FREE, PA15: FREE,
+            PB0: FREE, PB1: FREE, PB3: FREE, PB4: FREE, PB7: FREE, PB9: FREE, PB11: FREE,
             PB12: FREE, PB13: FREE, PB15: FREE,
             PD0: FREE, PD2: FREE, PD3: FREE,
         }

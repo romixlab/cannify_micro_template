@@ -2,6 +2,8 @@
 #![no_main]
 
 mod boot;
+#[cfg(feature = "peer-bus2")]
+mod bus2;
 mod can;
 mod chorus;
 mod init;
@@ -83,8 +85,14 @@ async fn main(spawner: embassy_executor::Spawner) {
     let state = ww::ServerState::new(last_reset, settings, pins, led_mode).await;
     let driver = ww::usb_driver(p.USB, p.PA12, p.PA11);
     let can = can::CanPeripherals {
+        #[cfg(not(feature = "peer-bus2"))]
         tx: p.PD1,
+        #[cfg(not(feature = "peer-bus2"))]
         rx: p.PB8,
+        #[cfg(feature = "peer-bus2")]
+        tx: p.PB6,
+        #[cfg(feature = "peer-bus2")]
+        rx: p.PB5,
         standby: p.PC13,
         tim3: p.TIM3,
     };

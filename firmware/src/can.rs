@@ -8,7 +8,7 @@
 //! WireWeaver frames have 29-bit identifiers: the controller keeps only extended data frames to this node, to a group
 //! or to every node (`wire_weaver_can_mcan::set_filters`), and rejects the rest. The board has no bus terminator.
 
-use cannify_micro_api::CanBitRate;
+use cannify_micro_api::{CanBitRate, CanIdPolicy};
 use canzone::config::{DataBitTiming, FrameTransmissionConfig, GlobalFilter, NonMatchingFilter, TimestampSource, TransceiverDelayCompensation};
 use canzone::{FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming};
 use cnt::cnt;
@@ -25,8 +25,7 @@ use ww_device::can::{CanSink, CanSource};
 use ww_device::client::Peers;
 use ww_device::timed::NoTimed;
 use ww_device::transport::{MessageTx, RxFramer};
-use ww_device::ww_link::CanFdFraming;
-use ww_device::ww_link::can::{AnonymousId, CanFilter, CanNodeId, CanSender};
+use ww_device::ww_link::can::{AnonymousId, CanFilter, CanForm, CanNodeId, CanSender};
 use ww_device::{EmbassyClock, FramedRx, FramedTx, Server};
 use ww_tap::NoTap;
 
@@ -43,11 +42,34 @@ const LEVELS: usize = 3;
 const SOURCES: usize = 64;
 /// Hosts served at once over CAN, a session each.
 const HOSTS: usize = 2;
-/// Received frames the board keeps until its server reads them: 4 messages of 100 bytes.
-const RX_FRAMES: usize = 64;
+/// Received frames the board keeps until its server reads them: 4 messages of 100 bytes, which take more classic
+/// frames.
+pub const RX_FRAMES: usize = if cfg!(feature = "bus2-classic") { 128 } else { 64 };
 
-/// The longest CAN FD frame.
-const FRAME_LEN: usize = 64;
+/// The frames of the link.
+#[cfg(not(feature = "bus2-classic"))]
+type Framing = ww_device::ww_link::CanFdFraming;
+#[cfg(feature = "bus2-classic")]
+type Framing = ww_device::ww_link::CanFraming;
+/// The longest frame.
+const FRAME_LEN: usize = <Framing as CanForm>::FRAME_LEN;
+
+/// The data phase of CAN FD frames, in time quanta of the 40 MHz kernel clock.
+#[derive(Copy, Clone)]
+pub struct DataPhase {
+    pub seg1: u8,
+    pub seg2: u8,
+    /// The second sample point after the measured loop delay: where the sample point is.
+    pub tdc_offset: u8,
+}
+
+/// The controller of the link and its data phase, `None` for classic frames. 5 Mbit/s: 8 tq, sampled at 75 %.
+#[cfg(not(feature = "peer-bus2"))]
+const INSTANCE: FdCanInstance = FdCanInstance::FdCan1;
+#[cfg(not(feature = "peer-bus2"))]
+const DATA_PHASE: Option<DataPhase> = Some(DataPhase { seg1: 5, seg2: 2, tdc_offset: 6 });
+#[cfg(feature = "peer-bus2")]
+use crate::bus2::{DATA_PHASE, INSTANCE};
 
 /// The CAN server's buffers, in place in a static.
 struct Buffers {
@@ -69,15 +91,15 @@ impl Buffers {
 }
 
 /// The API served over CAN, with the board's node on the bus.
-type Tx = FramedTx<'static, CanSink<McanTx<'static>, CanFdFraming>>;
+type Tx = FramedTx<'static, CanSink<McanTx<'static>, Framing>>;
 pub type CanServer = Server<
     'static,
     Tx,
     FramedRx<
         'static,
-        CanSource<McanRx<'static>, SOURCES, LEVELS, CanFdFraming>,
+        CanSource<McanRx<'static>, SOURCES, LEVELS, Framing>,
         NoTap,
-        RxFramer<'static, CanFdFraming, CanSender, LEVELS>,
+        RxFramer<'static, Framing, CanSender, LEVELS>,
     >,
     EmbassyClock,
     crate::ww::Medium,
@@ -96,10 +118,10 @@ pub type CanServer = Server<
 static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers::new());
 static CAN: StaticCell<McanCan> = StaticCell::new();
 /// Received frames that wait while the server sends or runs a handler: 4 messages of 100 bytes, 2 KB of RAM.
-static RX_QUEUE: ConstStaticCell<RxQueue<64, 64>> = ConstStaticCell::new(RxQueue::new());
+static RX_QUEUE: ConstStaticCell<RxQueue<RX_FRAMES, FRAME_LEN>> = ConstStaticCell::new(RxQueue::new());
 /// The server with its session table, built in place.
 static SERVER: StaticCell<CanServer> = StaticCell::new();
-/// The transceiver's STB pin, low (normal mode) for as long as the firmware runs.
+/// The transceiver's STB pin, low (normal mode) for as long as the firmware runs; high (standby) with `peer-bus2`.
 static STANDBY: StaticCell<Output<'static>> = StaticCell::new();
 
 /// The CAN link: its server, and the controller to set up anew when the node id or the bit rate changes.
@@ -192,8 +214,14 @@ impl CanLink {
 
 /// The pins and the controller of the CAN link.
 pub struct CanPeripherals {
+    #[cfg(not(feature = "peer-bus2"))]
     pub tx: Peri<'static, peripherals::PD1>,
+    #[cfg(not(feature = "peer-bus2"))]
     pub rx: Peri<'static, peripherals::PB8>,
+    #[cfg(feature = "peer-bus2")]
+    pub tx: Peri<'static, peripherals::PB6>,
+    #[cfg(feature = "peer-bus2")]
+    pub rx: Peri<'static, peripherals::PB5>,
     pub standby: Peri<'static, peripherals::PC13>,
     /// Tells when a frame started on the wire ([start_frame_clock]).
     pub tim3: Peri<'static, peripherals::TIM3>,
@@ -232,21 +260,56 @@ fn frame_clock() -> (ww_device::Instant, u16) {
     })
 }
 
-/// Starts FDCAN1 at the bit rate of the settings and builds the server for their node id. A stored node id out of
-/// 1..=63 is replaced by [NODE_ID_DEFAULT], a bit rate this firmware doesn't know (stored by a newer one) by 1 Mbit/s.
+/// What the link starts with: from the settings, or fixed for the peer test on the second controller.
+struct Start {
+    node_id: u8,
+    allocated: bool,
+    policy: CanIdPolicy,
+    bit_rate: CanBitRate,
+}
+
+impl Start {
+    #[cfg(not(feature = "peer-bus2"))]
+    fn of(settings: &DeviceSettings) -> Self {
+        Self {
+            node_id: settings.can_node_id,
+            allocated: settings.can_node_id_allocated,
+            policy: settings.can_id_policy,
+            bit_rate: settings.can_bit_rate,
+        }
+    }
+
+    #[cfg(feature = "peer-bus2")]
+    fn of(_settings: &DeviceSettings) -> Self {
+        Self {
+            node_id: NODE_ID_DEFAULT,
+            allocated: false,
+            policy: CanIdPolicy::Fixed,
+            bit_rate: crate::bus2::BIT_RATE,
+        }
+    }
+}
+
+/// Starts the controller (FDCAN1, FDCAN2 with `peer-bus2`) at the bit rate of [Start] and builds the server for its
+/// node id. A stored node id out of 1..=63 is replaced by [NODE_ID_DEFAULT], a bit rate this firmware doesn't know (stored by a newer one) by 1 Mbit/s.
 pub fn init(
     p: CanPeripherals,
     settings: &DeviceSettings,
 ) -> CanLink {
-    STANDBY.init(Output::new(p.standby, Level::Low, Speed::Low));
+    let start = Start::of(settings);
+    let standby = if cfg!(feature = "peer-bus2") { Level::High } else { Level::Low };
+    STANDBY.init(Output::new(p.standby, standby, Speed::Low));
     start_frame_clock(p.tim3);
+    #[cfg(not(feature = "peer-bus2"))]
     canzone::embassy::configure_pins!(tx: p.tx, rx: p.rx);
+    #[cfg(feature = "peer-bus2")]
+    crate::bus2::connect_pins(p.tx, p.rx);
     let mut instances = unwrap!(FdCanInstances::new());
-    let can = unwrap!(instances.take_enabled(FdCanInstance::FdCan1));
+    let can = unwrap!(instances.take_enabled(INSTANCE));
     let mut can = unwrap!(can.into_config_mode());
-    let node_id = settings.can_node_id;
+    let node_id = start.node_id;
     let kept = match CanNodeId::new(node_id) {
-        Some(own) => chorus::kept_id(own, settings.can_node_id_allocated),
+        Some(own) => chorus::kept_id(own, start.allocated),
         None => {
             cnt!(can_node_id_invalid: u32);
             warn!(
@@ -257,8 +320,8 @@ pub fn init(
         }
     };
     let own = unwrap!(chorus::can_id(kept));
-    let (rate, timing) = match bit_timing(settings.can_bit_rate) {
-        Some(timing) => (settings.can_bit_rate, timing),
+    let (rate, timing) = match bit_timing(start.bit_rate) {
+        Some(timing) => (start.bit_rate, timing),
         None => {
             cnt!(can_bit_rate_unknown: u32);
             warn!("can: stored bit rate unknown, 1 Mbit/s instead");
@@ -266,10 +329,16 @@ pub fn init(
         }
     };
     can.set_nominal_bit_timing(timing);
-    // 5 Mbit/s from 40 MHz: 8 tq, sampled at 75 %, the second sample point there too
-    let tdc = unwrap!(TransceiverDelayCompensation::new(6, 0));
-    can.set_data_bit_timing(unwrap!(unwrap!(DataBitTiming::new(1, 5, 2, 2)).with_tdc(tdc)));
-    can.set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS);
+    let format = if let Some(data) = DATA_PHASE {
+        let tdc = unwrap!(TransceiverDelayCompensation::new(data.tdc_offset, 0));
+        let timing = unwrap!(DataBitTiming::new(1, data.seg1, data.seg2, data.seg2));
+        can.set_data_bit_timing(unwrap!(timing.with_tdc(tdc)));
+        can.set_frame_transmit(FrameTransmissionConfig::AllowFdCanAndBRS);
+        TxFormat::Fd { bit_rate_switching: true }
+    } else {
+        can.set_frame_transmit(FrameTransmissionConfig::ClassicCanOnly);
+        TxFormat::Classic
+    };
     can.set_timestamp_counter_source(TimestampSource::FromTIM3);
     // only extended data frames reach the 3-frame RX FIFO
     can.set_global_filter(
@@ -283,7 +352,7 @@ pub fn init(
         &[CanFilter::to_node(own), CanFilter::MULTICAST]
     ));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
-    let can = CAN.init(McanCan::new(can, TxFormat::Fd { bit_rate_switching: true }, RX_QUEUE.take()).with_timestamps(frame_clock));
+    let can = CAN.init(McanCan::new(can, format, RX_QUEUE.take()).with_timestamps(frame_clock));
     // SAFETY: both handlers below only call the driver's interrupt handler
     unsafe {
         cortex_m::peripheral::NVIC::unmask(embassy_stm32::pac::Interrupt::TIM16_FDCAN_IT0);
@@ -292,9 +361,9 @@ pub fn init(
 
     let (tx, rx) = can.split();
     let buffers = BUFFERS.take();
-    let rx = FramedRx::<_, _, RxFramer<'_, CanFdFraming, CanSender, LEVELS>>::with_slots(
+    let rx = FramedRx::<_, _, RxFramer<'_, Framing, CanSender, LEVELS>>::with_slots(
         // no address yet: the server gives the link its node id, a fixed one once the node listened for others
-        CanSource::<_, SOURCES, LEVELS, CanFdFraming>::unaddressed(rx).with_groups(),
+        CanSource::<_, SOURCES, LEVELS, Framing>::unaddressed(rx).with_groups(),
         &mut buffers.assembly,
         MAX_MESSAGE_LEN,
     );
@@ -315,7 +384,7 @@ pub fn init(
         crate::ww::Medium::Can,
         (
             NoTimed,
-            chorus::init(kept, settings.can_id_policy, seed),
+            chorus::init(kept, start.policy, seed),
             Peers::new(can_peer_test::peer_link(other)),
         ),
     );
@@ -331,10 +400,10 @@ pub fn init(
 
 #[interrupt]
 fn TIM16_FDCAN_IT0() {
-    wire_weaver_can_mcan::on_interrupt(FdCanInstance::FdCan1, InterruptLine::Line0);
+    wire_weaver_can_mcan::on_interrupt(INSTANCE, InterruptLine::Line0);
 }
 
 #[interrupt]
 fn TIM17_FDCAN_IT1() {
-    wire_weaver_can_mcan::on_interrupt(FdCanInstance::FdCan1, InterruptLine::Line1);
+    wire_weaver_can_mcan::on_interrupt(INSTANCE, InterruptLine::Line1);
 }

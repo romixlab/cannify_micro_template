@@ -11,6 +11,19 @@ wire = "w1.0"
 # standalone crate: keeps an enclosing Cargo workspace from claiming it
 [workspace]
 
+[features]
+# The CAN peer test over the second controller (src/bus2.rs): FDCAN2 on PB6 (TX, open drain) and PB5 (RX), one wire
+# without transceivers. Build with exactly one of the rates below, the same one on both boards; each turns peer-bus2 on.
+peer-bus2 = []
+bus2-125k = ["bus2-classic"]
+bus2-500k = ["bus2-classic"]
+bus2-1m = ["bus2-classic"]
+# CAN FD: 500 kbit/s nominal, the data phase at 1 or 2 Mbit/s
+bus2-fd-1m = ["peer-bus2"]
+bus2-fd-2m = ["peer-bus2"]
+# turned on by the classic rates, not by hand
+bus2-classic = ["peer-bus2"]
+
 [dependencies]
 defmt = "1.1"
 # defmt's global logger: every frame into device.log over WireWeaver, teed to the RTT channel "defmt" that probe-rs /
