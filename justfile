@@ -86,7 +86,7 @@ attach:
 [unix]
 install:
     cargo build --profile deploy --locked -p cannify_micro_cli
-    if command -v tpm >/dev/null; then tpm install target/deploy/cannify; else cargo install --locked --path cannify_micro_cli; fi
+    cargo install --locked --path cannify_micro_cli
 
 # Build the `cannify` command line and install it on this PC (cargo install)
 [windows]
