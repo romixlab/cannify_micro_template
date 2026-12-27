@@ -95,7 +95,8 @@ pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
                 CanIdPolicy::ByOrigin | CanIdPolicy::Newer(_) => IdPolicy::ByOrigin,
             },
             heartbeat_period: ww_si::Millis::new(1000),
-            can_run_at: |rates| bit_rate(rates).is_some(),
+            // with two buses the time a copy may be late is fixed for one rate (src/both.rs)
+            can_run_at: |rates| cfg!(not(feature = "peer-both")) && bit_rate(rates).is_some(),
         },
         Some(kept),
         None,

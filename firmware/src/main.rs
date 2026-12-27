@@ -2,7 +2,9 @@
 #![no_main]
 
 mod boot;
-#[cfg(feature = "peer-bus2")]
+#[cfg(feature = "peer-both")]
+mod both;
+#[cfg(any(feature = "peer-bus2", feature = "peer-both"))]
 mod bus2;
 mod can;
 mod chorus;
@@ -93,6 +95,10 @@ async fn main(spawner: embassy_executor::Spawner) {
         tx: p.PB6,
         #[cfg(feature = "peer-bus2")]
         rx: p.PB5,
+        #[cfg(feature = "peer-both")]
+        tx_2: p.PB6,
+        #[cfg(feature = "peer-both")]
+        rx_2: p.PB5,
         standby: p.PC13,
         tim3: p.TIM3,
     };

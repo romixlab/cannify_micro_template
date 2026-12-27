@@ -16,7 +16,7 @@ use ww_pin_diag::{Interned, Level, PinDiagError, Point, PointCaps, PointState};
 
 /// Calls `$m!(args.., NAME: CAPS, ...)` with every point, in id order: the one list of the pins `pins` serves.
 /// Names are the chip's pin names, as the board description and `ww pins tui` know them.
-#[cfg(not(feature = "peer-bus2"))]
+#[cfg(not(any(feature = "peer-bus2", feature = "peer-both")))]
 macro_rules! with_points {
     ($($m:ident)::+!($($args:tt)*)) => {
         $($m)::+! {$($args)*
@@ -29,7 +29,7 @@ macro_rules! with_points {
     };
 }
 /// The same without PB5 and PB6, the wire of the second CAN controller (src/bus2.rs): a host must not drive it.
-#[cfg(feature = "peer-bus2")]
+#[cfg(any(feature = "peer-bus2", feature = "peer-both"))]
 macro_rules! with_points {
     ($($m:ident)::+!($($args:tt)*)) => {
         $($m)::+! {$($args)*

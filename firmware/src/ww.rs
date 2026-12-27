@@ -303,7 +303,13 @@ pub fn start(
     );
     let can = crate::can::init(can, state.settings.get());
     spawner.spawn(unwrap!(ask_other_task()));
-    spawner.spawn(unwrap!(bus_off_task(can.controller())));
+    #[cfg(not(feature = "peer-both"))]
+    {
+        let [controller] = can.controllers();
+        spawner.spawn(unwrap!(bus_off_task(controller)));
+    }
+    #[cfg(feature = "peer-both")]
+    spawner.spawn(unwrap!(crate::both::watch_task(can.redundant(), can.controllers())));
     for task in 0..can_peer_test::CALLERS {
         spawner.spawn(unwrap!(calls_task(task as u8)));
     }
@@ -324,6 +330,7 @@ async fn calls_task(task: u8) {
 }
 
 /// Counts how often the controller went bus-off or stopped sending active error flags.
+#[cfg(not(feature = "peer-both"))]
 #[embassy_executor::task]
 async fn bus_off_task(controller: &'static wire_weaver_can_mcan::McanCan) {
     let (mut was_off, mut was_passive) = (false, false);
@@ -381,6 +388,7 @@ async fn server_task(
             n if n < crate::can::RX_FRAMES => { cnt!(can_queue_48: u32); }
             _ => { cnt!(can_queue_full: u32); }
         }
+        #[cfg(not(feature = "peer-both"))]
         cnt!(can_bus_errors: u32 += u32::from(can.bus_errors()));
         let ready = select4(
             usb.wait(),
