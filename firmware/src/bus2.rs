@@ -53,4 +53,8 @@ pub const DATA_PHASE: Option<DataPhase> = if cfg!(feature = "bus2-fd-1m") {
 /// `set_as_af` writes the output type before the mode, and the pin is analog until then.
 pub fn connect_pins(tx: Peri<'static, peripherals::PB6>, rx: Peri<'static, peripherals::PB5>) {
     canzone::embassy::configure_pins!(tx_open_drain: tx, rx: rx);
+    // a push-pull pin stops here, before the controller starts
+    let is_open_drain =
+        embassy_stm32::pac::GPIOB.otyper().read().ot(6) == embassy_stm32::pac::gpio::vals::Ot::OPEN_DRAIN;
+    defmt::assert!(is_open_drain, "PB6 is push-pull on the shared wire");
 }
