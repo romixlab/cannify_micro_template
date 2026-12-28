@@ -7,7 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- Built on wire_weaver 0.28.0, ww_stdlib 0.30.0 and canzone 0.6.7. The API is 0.3.5, compatible with 0.3.4.
+- Built on wire_weaver 0.28.0, ww_stdlib 0.30.0 and canzone 0.6.7. The APIs 0.3.5 and bus 0.1.2 stay compatible.
 
 ## [0.5.4] - 2026-12-25
 
