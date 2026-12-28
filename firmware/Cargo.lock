@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "cannify_micro_api"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "defmt 1.2.0",
  "ww_api",
