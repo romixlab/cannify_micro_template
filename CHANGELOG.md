@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Built on wire_weaver 0.28.1 and canzone 0.6.8: the CAN driver blocks interrupts for a shorter time.
 - Messages of several CAN frames cost less CPU time: their CRC uses a table, for 1 KB of flash.
 
 ## [0.5.5] - 2026-12-29
