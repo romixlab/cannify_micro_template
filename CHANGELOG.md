@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.6] - 2026-12-29
+
 ### Changed
 
 - Built on wire_weaver 0.28.1 and canzone 0.6.8: the CAN driver blocks interrupts for a shorter time.
