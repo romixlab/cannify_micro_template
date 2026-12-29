@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Messages of several CAN frames cost less CPU time: their CRC uses a table, for 1 KB of flash.
+
 ## [0.5.5] - 2026-12-29
 
 ### Changed

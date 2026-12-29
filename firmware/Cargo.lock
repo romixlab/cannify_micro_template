@@ -232,6 +232,7 @@ dependencies = [
  "ww_chorus",
  "ww_client_server",
  "ww_counters",
+ "ww_crc",
  "ww_date_time",
  "ww_defmt_logger",
  "ww_device",
