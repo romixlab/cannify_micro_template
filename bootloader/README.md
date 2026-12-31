@@ -72,7 +72,16 @@ the bootloader as one for the ROM bootloader of the chip.
 
 ## Building and flashing
 
-Run `just bootloader` in the root of the repository. The link fails when the program does not fit into 64 KB.
+Run `just bootloader` in the root of the repository. The link fails when the program takes more
+than 62 KB: the last 2 of its 64 KB stay free, for a later fix that needs room.
+
+The program is built for a small size. It runs without an async executor and without interrupts for its timing, so the
+CPU never sleeps while a board stays in the bootloader. It is a node on the bus that hosts find, name, and update, but
+it serves no roles of the bus API: a request to a role gets no answer.
+
+The routines that copy, fill, and divide are written in assembly (`src/builtins.rs`), because the standard ones take
+3 KB more. Run `just test-bootloader` after a change to them. It checks them on an emulated Cortex-M0, and needs
+`qemu-system-arm`.
 
 To put the bootloader on a board, connect the debug probe and run:
 

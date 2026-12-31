@@ -6,7 +6,8 @@
 use cannify_micro_api::CanBitRate;
 use canzone::config::{GlobalFilter, NonMatchingFilter, TimestampSource};
 use canzone::{
-    FdCan, FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming, NormalOperationMode,
+    ConfigMode, FdCan, FdCanInstance, FdCanInstances, InterruptLine, NominalBitTiming,
+    NormalOperationMode,
 };
 use embassy_stm32::gpio::{Level, Output, Speed};
 use embassy_stm32::{Peri, interrupt, peripherals};
@@ -137,6 +138,26 @@ pub fn framed(
     (tx, rx)
 }
 
+/// The settings of [`reconfigure`], written while the controller is off the bus.
+fn set_up(
+    can: &mut FdCan<ConfigMode>,
+    timing: NominalBitTiming,
+    filters: &CanFilters<FILTERS_MAX>,
+) -> Result<(), wire_weaver_can_mcan::Error> {
+    can.set_nominal_bit_timing(timing);
+    set_filters(can, filters.as_slice())
+}
+
+/// [`reconfigure`] for a program without an executor: it spins meanwhile.
+#[cfg(feature = "blocking")]
+pub fn reconfigure_blocking(
+    can: &McanCan,
+    timing: NominalBitTiming,
+    filters: &CanFilters<FILTERS_MAX>,
+) -> Result<(), wire_weaver_can_mcan::Error> {
+    can.reconfigure_blocking(|can| set_up(can, timing, filters))
+}
+
 /// Takes the controller off the bus and back with `filters` and `timing`. The frames queued in the controller go out
 /// first (the answer to the request that asked for the change), for at most the send timeout.
 pub async fn reconfigure(
@@ -144,11 +165,7 @@ pub async fn reconfigure(
     timing: NominalBitTiming,
     filters: &CanFilters<FILTERS_MAX>,
 ) -> Result<(), wire_weaver_can_mcan::Error> {
-    can.reconfigure(|can| {
-        can.set_nominal_bit_timing(timing);
-        set_filters(can, filters.as_slice())
-    })
-    .await
+    can.reconfigure(|can| set_up(can, timing, filters)).await
 }
 
 #[interrupt]

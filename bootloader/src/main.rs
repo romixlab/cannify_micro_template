@@ -7,10 +7,13 @@
 #![no_main]
 
 mod api;
+mod builtins;
 mod bus;
+mod critical;
 mod flash;
 mod layout;
 mod start;
+mod time;
 mod watchdog;
 
 use core::cell::RefCell;
@@ -22,19 +25,18 @@ use cannify_micro_boot::{
     BootWord, Call, Decision, Image, PRODUCT, PRODUCT_ID, Reboot, Vectors, decide, word_after,
     word_released,
 };
+use chunky::Part;
 use chunky::descriptor::Trust;
 use chunky::in_place::{BootConfig, BootOutcome, InPlaceUpdater, boot};
-use chunky::{Part, ReadOnly};
 use chunky_ww::{ChunkyNode, Limits, NodeConfig, buf_len};
 use cortex_m_rt::{ExceptionFrame, entry, exception};
-use embassy_executor::{Executor, Spawner};
-use embassy_time::{Duration, Instant, Timer};
+use embassy_time::{Duration, Instant};
 use embedded_storage::nor_flash::ReadNorFlash;
 use static_cell::{ConstStaticCell, StaticCell};
 use ww_ecc_flash::EccSafeFlash;
 
-use api::{Flash, Leave, Partition, Update};
-use bus::{Address, CanBus, Listener};
+use api::{Backend, Flash, Leave, Partition, Update};
+use bus::{Address, CanBus};
 use flash::{ChipFlash, Watched};
 use layout::{APP_CODE_END, APP_START, FLASH_START, GEOMETRY};
 
@@ -44,10 +46,7 @@ const LISTEN: Duration = Duration::from_millis(300);
 const INSTALLED: Duration = Duration::from_secs(1);
 /// From the last message to the reset: the frames in the controller go out, at 125 kbit/s too.
 const LAST_FRAMES: Duration = Duration::from_millis(20);
-/// The watchdog is fed at least this often.
-const FEED_PERIOD: Duration = Duration::from_secs(1);
 
-static EXECUTOR: StaticCell<Executor> = StaticCell::new();
 static FLASH: StaticCell<RefCell<Flash>> = StaticCell::new();
 /// Scratch of the checks and of the update node.
 static NODE_BUFFER: ConstStaticCell<[u8; buf_len(&GEOMETRY)]> =
@@ -58,25 +57,15 @@ fn main() -> ! {
     // first: returns only when the last run did not order the application
     start::run_ordered_application();
     watchdog::start();
-    EXECUTOR.init(Executor::new()).run(|spawner: Spawner| {
-        let Ok(task) = run() else {
-            // unreachable: the task is spawned once
-            start::reset()
-        };
-        spawner.spawn(task);
-    })
-}
-
-#[embassy_executor::task]
-async fn run() {
     // before embassy's init, which can clear the backup registers
     let word = start::read_word();
     let p = embassy_stm32::init(clock::config());
     clock::enable_prefetch();
+    time::start();
     // the request is taken: a reset from here on starts the application, unless something else is against it
     start::write_word(word.take_request());
 
-    let (address, flash) = Address::read(ChipFlash::new(p.FLASH)).await;
+    let (address, flash) = Address::read(ChipFlash::new(p.FLASH));
     // SAFETY: the offsets of `ChipFlash` start at FLASH_START, where the flash is mapped
     let flash = unsafe { EccSafeFlash::new_strict(flash, FLASH_START) };
     let flash: &'static RefCell<Flash> = FLASH.init(RefCell::new(Watched(flash)));
@@ -98,17 +87,17 @@ async fn run() {
     };
     let mut decision = decide(word, image, Call::NotHeard);
     if decision == Decision::Start {
-        decision = decide(word, image, listen(&mut bus).await);
+        decision = decide(word, image, listen(&mut bus));
     }
     let word = word_after(word, decision);
     start::write_word(word);
     match decision {
         Decision::Start => {
-            bus.stop().await;
-            Timer::after(LAST_FRAMES).await;
+            bus.stop();
+            wait(LAST_FRAMES);
             start::order_application()
         }
-        Decision::Stay(_) => serve(bus, flash, found.is_verified, buffer, word).await,
+        Decision::Stay(_) => serve(bus, flash, found.is_verified, buffer, word),
     }
 }
 
@@ -146,19 +135,25 @@ fn verify(active: &mut Partition<Flash>, buffer: &mut [u8]) -> Found {
 }
 
 /// Listens for [`LISTEN`]: a host calls by opening a session, or by setting this board's node id by its unique id.
-async fn listen(bus: &mut CanBus) -> Call {
-    let end = Instant::now() + LISTEN;
+fn listen(bus: &mut CanBus) -> Call {
+    let start = Instant::now();
     watchdog::feed();
-    while Instant::now() < end {
-        if bus.serve_until(end, &mut Listener).await {
+    while start.elapsed() < LISTEN {
+        if bus.serve(&mut Backend::Listening) {
             return Call::Heard;
         }
     }
     Call::NotHeard
 }
 
+/// Lets `time` pass: the controller sends meanwhile.
+fn wait(time: Duration) {
+    let start = Instant::now();
+    while start.elapsed() < time {}
+}
+
 /// Serves updates until a host sends the board on.
-async fn serve(
+fn serve(
     mut bus: CanBus,
     flash: &'static RefCell<Flash>,
     is_verified: bool,
@@ -181,7 +176,7 @@ async fn serve(
     };
     let node = ChunkyNode::new(
         config,
-        ReadOnly::new(slot.clone()),
+        slot.clone(),
         slot.prefix(GEOMETRY.image_len()),
         InPlaceUpdater::new(Part::new(flash, GEOMETRY.state), is_verified),
         buffer,
@@ -190,14 +185,12 @@ async fn serve(
         // the slot does not verify any more, or the flash failed: look at it again from the start
         start::reset()
     };
-    let mut update = Update::new(node);
+    let mut backend = Backend::Updating(Update::new(node));
     let mut leave: Option<(Leave, Instant)> = None;
     loop {
         watchdog::feed();
-        let now = Instant::now();
-        let at = leave.map_or(now + FEED_PERIOD, |(_, at)| at.min(now + FEED_PERIOD));
-        bus.serve_until(at, &mut update).await;
-        if let Some(asked) = update.take_leave() {
+        bus.serve(&mut backend);
+        if let Some(asked) = backend.take_leave() {
             let wait = match asked {
                 Leave::Installed => INSTALLED,
                 Leave::Application | Leave::Updater => Duration::from_ticks(0),
@@ -207,8 +200,8 @@ async fn serve(
         if let Some((into, at)) = leave
             && Instant::now() >= at
         {
-            bus.stop().await;
-            Timer::after(LAST_FRAMES).await;
+            bus.stop();
+            wait(LAST_FRAMES);
             start::write_word(match into {
                 // the next run verifies the slot, listens and starts it
                 Leave::Installed | Leave::Application => word_released(word),

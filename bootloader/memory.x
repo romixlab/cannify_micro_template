@@ -6,8 +6,9 @@
      0x0807E000    8K  SETTINGS, written by the application only */
 MEMORY
 {
-  /* The link fails when the bootloader outgrows its 64 KB. They are in flash bank 1, as ES0548 2.2.10 asks for code */
-  FLASH : ORIGIN = 0x08000000, LENGTH = 64K
+  /* The link fails above 62 KB (63488 bytes): the last 2 of the 64 KB stay free, for a fix that needs room. They are in
+     flash bank 1, as ES0548 2.2.10 asks for code */
+  FLASH : ORIGIN = 0x08000000, LENGTH = 62K
   SETTINGS : ORIGIN = 0x0807E000, LENGTH = 8K
 
   /* The lower 64 of 144 KB: what the application keeps over a reset in the upper 80 KB stays as it is */

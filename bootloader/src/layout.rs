@@ -26,7 +26,7 @@ pub(crate) const WRITABLE_END: u32 = GEOMETRY.state.offset + GEOMETRY.state.len;
 const _: () = {
     assert!(
         WRITABLE_START == 64 * 1024,
-        "the slot starts behind the 64 KB of FLASH in memory.x"
+        "the slot starts behind the 64 KB of the bootloader, see memory.x"
     );
     assert!(
         GEOMETRY.active.offset + GEOMETRY.active.len == GEOMETRY.state.offset,

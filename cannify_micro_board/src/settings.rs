@@ -39,6 +39,18 @@ pub struct DeviceSettings {
     pub can_id_policy: CanIdPolicy,
 }
 
+/// What the bootloader needs of [`DeviceSettings`]: the fields with these slots, as they are there.
+#[cfg(feature = "blocking")]
+#[derive(ww_settings::Settings, Clone, Debug, PartialEq)]
+pub struct BusSettings {
+    /// [`DeviceSettings::can_node_id`]
+    #[setting(slot = 2, default = crate::can::NODE_ID_DEFAULT)]
+    pub can_node_id: u8,
+    /// [`DeviceSettings::can_bit_rate`]
+    #[setting(slot = 3, default = CanBitRate::Mbps1)]
+    pub can_bit_rate: CanBitRate,
+}
+
 /// The largest record.
 const RECORD_LEN_MAX: usize = 64;
 /// The store's buffer.
@@ -72,6 +84,18 @@ pub fn store<F: NorFlash>(flash: F) -> SettingsFlash<F> {
         panic!("SETTINGS in memory.x: page aligned, at least 2 pages");
     };
     store
+}
+
+/// The bus's settings in `flash`, for a program that only reads them. The flash is given back.
+///
+/// `None` when none are stored, or when this program can't read the record. The offsets of `flash` start at the start of
+/// the flash.
+#[cfg(feature = "blocking")]
+pub fn read<F: NorFlash>(flash: F) -> (Option<BusSettings>, F) {
+    // SAFETY: the offsets of `flash` start at FLASH_BASE, where the flash is mapped
+    let mut flash = unsafe { EccSafeFlash::new(flash, FLASH_BASE as u32) };
+    let read = ww_settings::reader::read::<_, RECORD_LEN_MAX, _>(&mut flash, range(), Key::USER);
+    (read.ok().flatten(), flash.into_inner())
 }
 
 /// The settings at their defaults, before they are loaded from the [`store`].

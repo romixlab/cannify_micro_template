@@ -3,11 +3,11 @@
 //! The handlers are not async and the flash is written in them: a host has one step in flight, and the others wait in
 //! the receive queue.
 
+use chunky::Part;
 use chunky::in_place::InPlaceUpdater;
-use chunky::{Part, ReadOnly};
 use chunky_ww::ChunkyNode;
 use wire_weaver::prelude::*;
-use wire_weaver::{CallContext, EventQueue, NoopRawMutex, WireWeaverAsyncApiBackend};
+use wire_weaver::{BlockingEventQueue, CallContext, WireWeaverApiBackend};
 use ww_client_server::StreamSideband;
 use ww_device::LinkConfig;
 use ww_dfu::{
@@ -20,9 +20,9 @@ use ww_stream::sink::SinkCredit;
 
 /// A partition of the flash `F`.
 pub(crate) type Partition<F> = Part<'static, F>;
-/// chunky's node on one slot.
+/// chunky's node on one slot, which it only reads as the active one.
 pub(crate) type UpdateNode<F> =
-    ChunkyNode<'static, ReadOnly<Partition<F>>, Partition<F>, InPlaceUpdater<Partition<F>>>;
+    ChunkyNode<'static, Partition<F>, Partition<F>, InPlaceUpdater<Partition<F>>>;
 /// The flash of this program.
 pub(crate) type Flash =
     crate::flash::Watched<ww_ecc_flash::EccStrictFlash<crate::flash::ChipFlash>>;
@@ -65,11 +65,6 @@ impl Update {
             plan_credit: plan_credit(),
             leave: None,
         }
-    }
-
-    /// What a host asked for since the last call.
-    pub(crate) fn take_leave(&mut self) -> Option<Leave> {
-        self.leave.take()
     }
 
     /// Sends the node's queued events on `Stage::event`.
@@ -329,19 +324,45 @@ mod server_impl {
     );
 }
 
-impl WireWeaverAsyncApiBackend for Update {
-    type Medium = ();
-    type Lock = NoopRawMutex;
+/// What answers the requests of a session.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "there is one value of it, and no heap to put the large one on"
+)]
+pub(crate) enum Backend {
+    /// Nothing does, in the short time the bootloader listens for a call. A session that opens ends that time, so its
+    /// requests meet the other one.
+    Listening,
+    Updating(Update),
+}
 
-    async fn process_bytes<'a>(
+impl Backend {
+    /// What a host asked for since the last call.
+    pub(crate) fn take_leave(&mut self) -> Option<Leave> {
+        match self {
+            Backend::Listening => None,
+            Backend::Updating(update) => update.leave.take(),
+        }
+    }
+}
+
+impl WireWeaverApiBackend for Backend {
+    type Medium = ();
+
+    fn process_bytes<'a>(
         &mut self,
         origin: &CallContext,
-        out: &mut EventQueue<'_, Self::Lock>,
+        out: &mut BlockingEventQueue<'_>,
         medium: (),
         data: &[u8],
         scratch: &'a mut [u8],
     ) -> Result<&'a [u8], shrink_wrap::Error> {
-        self.process_request_from(origin, data, scratch, out, medium)
+        match self {
+            Backend::Listening => Ok(&[]),
+            Backend::Updating(update) => {
+                update.process_request_from(origin, data, scratch, out, medium)
+            }
+        }
     }
 
     fn version(&self) -> FullVersion<'_> {
