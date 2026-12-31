@@ -62,10 +62,15 @@ fn the_applications_request_keeps_the_bootloader() {
 }
 
 #[test]
-fn one_working_link_makes_the_application_healthy() {
+fn one_working_link_or_a_minute_makes_the_application_healthy() {
     assert!(!Answers::default().proves_healthy());
-    for (usb, can) in [(true, false), (false, true), (true, true)] {
-        assert!(Answers { usb, can }.proves_healthy());
+    for (usb, can, steady) in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+        (true, true, true),
+    ] {
+        assert!(Answers { usb, can, steady }.proves_healthy());
     }
 }
 

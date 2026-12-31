@@ -78,18 +78,25 @@ pub const fn reboot_target(link: Link, asked: Asked) -> Target {
     }
 }
 
-/// What the application has seen of its links since its start.
+/// How long an application runs before it counts as healthy without a link: a board on a bench may have neither a
+/// host nor another node.
+pub const STEADY_AFTER_SECS: u64 = 60;
+
+/// What the application has seen since its start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Answers {
     /// A USB host gave the board an address or opened a session.
     pub usb: bool,
     /// Another node of the CAN bus acknowledged a frame of this board.
     pub can: bool,
+    /// It ran for [`STEADY_AFTER_SECS`] without a reset.
+    pub steady: bool,
 }
 
 impl Answers {
-    /// Whether the application is healthy: one of its links works, so a host can reach it to update it.
+    /// Whether the application is healthy: one of its links works, so a host can reach it to update it, or it ran
+    /// long enough not to be a boot loop.
     pub const fn proves_healthy(self) -> bool {
-        self.usb || self.can
+        self.usb || self.can || self.steady
     }
 }

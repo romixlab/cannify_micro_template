@@ -5,7 +5,7 @@
 //! request in the boot word as one for itself. The rules are in `cannify_micro_boot::app`, tested on a PC.
 //!
 //! - The bootloader started the independent watchdog, about 8 s, which cannot be stopped: [watch] feeds it.
-//! - [watch] marks the start healthy once CAN or USB answers. Until then every start counts, and after three the
+//! - [watch] marks the start healthy once CAN or USB answers, or after a minute. Until then every start counts, and after three the
 //!   bootloader stays.
 //! - A reboot into the updater goes to the CAN bootloader over CAN, and to the STM32 ROM bootloader (USB DFU) over
 //!   USB. The bootloader starts the application again before the ROM bootloader, so that request waits in RAM
@@ -18,7 +18,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 use bedrock_rom_boot::Reboot;
 use cannify_micro_boot::app::{
     Answers, Asked, DESCRIPTOR_ADDR, DESCRIPTOR_LEN, GEOMETRY_ID, Link, ROM_ORDER, ROM_ORDER_ADDR,
-    Target, reboot_target, running_image,
+    STEADY_AFTER_SECS, Target, reboot_target, running_image,
 };
 use defmt::{info, unwrap};
 use embassy_executor::Spawner;
@@ -92,11 +92,12 @@ pub fn watch(usb_up: bool) {
         usb: usb_up || pac::USB.daddr().read().add() != 0,
         // a transmission is over only once another node acknowledged the frame (RM0444, FDCAN_TXBTO)
         can: pac::FDCAN1.txbto().read().0 != 0,
+        steady: embassy_time::Instant::now().as_secs() >= STEADY_AFTER_SECS,
     };
     if answers.proves_healthy() {
         bedrock_rom_boot::mark_healthy();
         HEALTHY.store(true, Ordering::Relaxed);
-        info!("boot: healthy (usb {}, can {})", answers.usb, answers.can);
+        info!("boot: healthy (usb {}, can {}, a minute {})", answers.usb, answers.can, answers.steady);
     }
 }
 
