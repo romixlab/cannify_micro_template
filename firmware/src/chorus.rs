@@ -20,18 +20,17 @@
 
 use bedrock_sync::State;
 use bedrock_sync::bus::BusSync;
-use cannify_micro_api::{CanBitRate, CanIdPolicy};
+use cannify_micro_api::CanIdPolicy;
+use cannify_micro_board::chorus::{Program, bit_rate, can_id, node_config};
 use cnt::cnt;
 use defmt::{error, info, warn};
 use static_cell::{ConstStaticCell, StaticCell};
-use wire_weaver::shrink_wrap::UNib32;
 use ww_chorus::Node;
-use ww_chorus::discovery::{Event, IdPolicy, KeptId, NodeConfig, NodeDiscovery};
+use ww_chorus::discovery::{Event, IdPolicy, KeptId, NodeDiscovery};
 use ww_chorus::time::{NodeTime, PERIOD};
-use ww_chorus::ww_chorus_api::{BusBitRates, IdOrigin, Membership, NodeId, Rank, UniqueId};
+use ww_chorus::ww_chorus_api::{IdOrigin, Membership, Rank};
 use ww_client_server::held::SharedTime;
 use ww_device::chorus::{Chorus, ChorusTiming, Discovering};
-use ww_device::ww_link::can::{CanNodeId, LAST_NODE};
 use ww_si::origins::UnixMicros;
 
 use crate::ww::ServerState;
@@ -81,27 +80,19 @@ pub fn groups() -> impl Iterator<Item = u8> {
 /// The node and its discovery, for a board that kept the node id `kept`. The chip's unique id names the board to a host that gives
 /// it another node id or bit rate; `seed` varies the random waits of two boards that start together.
 pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
-    let uid = embassy_stm32::uid::uid();
-    let mut unique_id = [0; 16];
-    unique_id[..uid.len()].copy_from_slice(&uid[..]);
     let discovery = DISCOVERY.init(NodeDiscovery::new(
-        NodeConfig {
-            unique_id: UniqueId(unique_id),
+        node_config(Program {
             api_hash: crate::ww::api_hash(),
-            bus_wire: cannify_micro_bus_api::CANNIFY_MICRO_BUS_WIRE_VERSION,
             firmware: crate::ww::firmware_version(),
             groups: &MEMBERSHIPS,
-            serial: Some(embassy_stm32::uid::uid_hex()),
-            max_node_id: NodeId(UNib32(u32::from(LAST_NODE))),
             id_policy: match policy {
                 CanIdPolicy::Fixed => IdPolicy::Fixed,
                 CanIdPolicy::Movable => IdPolicy::Movable,
                 // one of a newer firmware's: the default
                 CanIdPolicy::ByOrigin | CanIdPolicy::Newer(_) => IdPolicy::ByOrigin,
             },
-            heartbeat_period: ww_si::Millis::new(1000),
             can_run_at: |rates| bit_rate(rates).is_some(),
-        },
+        }),
         Some(kept),
         None,
         seed,
@@ -109,21 +100,6 @@ pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
     Chorus::new(NODE.take(), shared as fn() -> SharedTime)
         .with_discovery(discovery)
         .with_time(TIME.take(), BusSync(&crate::sync::SYNC))
-}
-
-/// The node id `own` as the settings keep it, with who gave it.
-pub fn kept_id(own: CanNodeId, allocated: bool) -> KeptId {
-    let node = NodeId(UNib32(u32::from(own.get())));
-    if allocated {
-        KeptId::allocated(node)
-    } else {
-        KeptId::set(node)
-    }
-}
-
-/// The node id of `kept` on CAN, `None` out of 1..=63.
-pub fn can_id(kept: KeptId) -> Option<CanNodeId> {
-    u8::try_from(kept.node.0.0).ok().and_then(CanNodeId::new)
 }
 
 /// Another board uses this board's fixed node id: the board is silent until a person gives it one.
@@ -212,20 +188,5 @@ async fn write_now(settings: &mut crate::settings::SettingsStore) {
     if let Err(_e) = settings.persist().await {
         cnt!(bus_settings_write_errors: u32);
         error!("chorus: settings not written yet: {}", _e);
-    }
-}
-
-/// The settings' bit rate of `rates`: classic CAN only, at one of the rates of [crate::can::bit_timing]. The node
-/// refuses any other, 800 kbit/s for example, and then the whole bus stays at its bit rate.
-pub fn bit_rate(rates: BusBitRates) -> Option<CanBitRate> {
-    if rates.data.is_some() {
-        return None;
-    }
-    match rates.nominal.get() {
-        125_000 => Some(CanBitRate::Kbps125),
-        250_000 => Some(CanBitRate::Kbps250),
-        500_000 => Some(CanBitRate::Kbps500),
-        1_000_000 => Some(CanBitRate::Mbps1),
-        _ => None,
     }
 }

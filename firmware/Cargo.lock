@@ -211,6 +211,7 @@ dependencies = [
  "bedrock_rom_boot",
  "bedrock_sync",
  "cannify_micro_api",
+ "cannify_micro_board",
  "cannify_micro_bus_api",
  "canzone",
  "cnt",
@@ -247,7 +248,6 @@ dependencies = [
  "ww_settings",
  "ww_si",
  "ww_stream",
- "ww_tap",
  "ww_timebase",
  "ww_uid",
  "ww_user_info",
@@ -269,6 +269,28 @@ dependencies = [
  "ww_timebase",
  "ww_uid",
  "ww_user_info",
+]
+
+[[package]]
+name = "cannify_micro_board"
+version = "0.1.0"
+dependencies = [
+ "cannify_micro_api",
+ "cannify_micro_bus_api",
+ "canzone",
+ "cortex-m",
+ "defmt 1.2.0",
+ "embassy-stm32",
+ "embedded-storage",
+ "static_cell",
+ "wire_weaver",
+ "wire_weaver_can_mcan",
+ "ww_chorus",
+ "ww_device",
+ "ww_ecc_flash",
+ "ww_settings",
+ "ww_si",
+ "ww_tap",
 ]
 
 [[package]]
