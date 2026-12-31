@@ -1,0 +1,84 @@
+[package]
+name = "cannify_micro_bootloader"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "CAN bootloader of the B129A: installs firmware over WireWeaver's ww_dfu and starts it once it is verified"
+publish = false
+
+# standalone crate, as firmware/: it builds for thumbv6m-none-eabi with its own Cargo.lock
+[workspace]
+
+[dependencies]
+# No defmt and no counters: nobody could decode them without this ELF, and 62 KB is all there is (memory.x)
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+portable-atomic = { version = "1.11", features = ["critical-section"] } # atomics for Cortex-M0(+)
+embassy-stm32 = { version = "0.6.0", features = ["stm32g0b1ce", "unstable-pac"] }
+embassy-time = { version = "0.5.1", features = ["tick-hz-1_000_000"] }
+embassy-time-driver = "0.2"
+critical-section = { version = "1.2", features = ["restore-state-bool"] }
+static_cell = "2.1"
+embedded-storage = "0.3.1"
+# not used by name: `force-soft-compact` is for the hash of chunky, 1784 bytes less flash
+sha2 = { version = "0.10", default-features = false, features = ["force-soft-compact"] }
+# the start decision and the boot word, tested on a PC
+cannify_micro_boot = { path = "../cannify_micro_boot" }
+# the clock tree, the CAN controller, the node id and the settings record, shared with firmware/
+cannify_micro_board = { path = "../cannify_micro_board", features = ["blocking"] }
+cannify_micro_api = { path = "../cannify_micro_api" }
+# the API this program serves
+cannify_micro_boot_api = { path = "../cannify_micro_boot_api" }
+# the image check, the progress record and the update node
+chunky = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["in-place-only", "series-stm32g0", "unsigned", "ww-ecc-flash"] }
+chunky_ww = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["unsigned"] }
+canzone = { version = "0.6.12", git = "https://github.com/romixlab/canzone", default-features = false, features = ["embassy", "g0", "rcc"] }
+wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+wire_weaver_can_mcan = { git = "https://github.com/vhrdtech/wire_weaver", features = ["g0"] }
+ww_client_server = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["brief-paths", "streams"] }
+ww_stream = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["streams"] } # the `plan` sink's credit
+ww_device = { git = "https://github.com/vhrdtech/wire_weaver", features = ["brief-link", "embassy-time", "chorus"] }
+ww_chorus = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+ww_ecc_flash = { git = "https://github.com/vhrdtech/wire_weaver", features = ["stm32g0"] }
+ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["counting", "information"] }
+
+[profile.dev]
+codegen-units = 1
+debug = 2
+debug-assertions = false # the dev build has to fit into memory.x as well
+incremental = false
+lto = "fat"
+opt-level = "z"
+overflow-checks = false
+
+[profile.release]
+codegen-units = 1
+debug = 2               # debug info does not end up in flash
+debug-assertions = false
+incremental = false
+lto = "fat"
+opt-level = "z"
+overflow-checks = false
+
+# these two take less flash at "s" than at "z"
+[profile.release.package.embassy-stm32]
+opt-level = "s"
+
+[profile.release.package.ww_device]
+opt-level = "s"
+
+# Do not optimize build scripts / proc-macros: faster clean builds
+[profile.dev.build-override]
+codegen-units = 8
+debug = false
+debug-assertions = false
+opt-level = 0
+overflow-checks = false
+
+[profile.release.build-override]
+codegen-units = 8
+debug = false
+debug-assertions = false
+opt-level = 0
+overflow-checks = false

@@ -22,7 +22,8 @@ from pathlib import Path
 OLD = "cannify_micro"
 OLD_API = "cannify_micro_api"
 OLD_BUS_API = "cannify_micro_bus_api"
-API_CRATES = (OLD_API, OLD_BUS_API)
+OLD_BOOT_API = "cannify_micro_boot_api"
+API_CRATES = (OLD_API, OLD_BUS_API, OLD_BOOT_API)
 OLD_SHORT = "cannify"
 SKIP_DIRS = {".git", "target", ".venv", "__pycache__"}
 TEXT_SUFFIXES = {".rs", ".toml", ".lock", ".md", ".py", ".json", ".yml", ".yaml", ".x", ""}
@@ -41,7 +42,8 @@ def upper_snake(snake: str) -> str:
 def replacements(new: str, short: str) -> list[tuple[str, str]]:
     # longest and most specific first, so a shorter pattern never eats a longer one
     return [
-        # the API traits and their generated constants: `CannifyMicroApi`, `CannifyMicroBus`, `CANNIFY_MICRO_API_...`
+        # the API traits and their generated constants: `CannifyMicroApi`, `CannifyMicroBus`, `CannifyMicroBoot`,
+        # `CANNIFY_MICRO_API_...`
         (upper_snake(OLD), upper_snake(new)),
         (pascal(OLD), pascal(new)),
         (OLD, new),

@@ -1,0 +1,16 @@
+[package]
+name = "cannify_micro_image"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Seals the firmware's ELF into the image the CAN bootloader installs (`just app-image`)"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+# the product number
+cannify_micro_boot = { path = "../cannify_micro_boot" }
+# the slot's layout and the sealing of an image
+chunky = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["unsigned"] }
+chunky_server = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next" }

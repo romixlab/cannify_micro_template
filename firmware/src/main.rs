@@ -1,10 +1,11 @@
 #![no_std]
 #![no_main]
 
+// behind the CAN bootloader, `boot` is another module with the same three calls
+#[cfg_attr(feature = "bootloader", path = "boot_behind.rs")]
 mod boot;
 mod can;
 mod chorus;
-mod init;
 mod last_reset;
 mod led;
 mod log;
@@ -16,55 +17,32 @@ mod ww;
 use cnt::cnt; // cnt::bkp_cnt! for counters in backup registers
 use defmt::{error, info, unwrap};
 
+use cannify_micro_board::can::CanPins;
+use cannify_micro_board::clock;
 use cortex_m_rt::exception;
-use embassy_stm32::rcc::{
-    Hse, HseMode, Pll, PllMul, PllPreDiv, PllQDiv, PllRDiv, PllSource, Sysclk,
-};
 use embassy_stm32::rcc::{Hsi48Config, mux};
 use embassy_time::Timer;
 
 #[embassy_executor::main]
 async fn main(spawner: embassy_executor::Spawner) {
-    // First: may reset once (after the ROM bootloader's jump) or jump into the ROM bootloader (src/boot.rs)
+    // First: may reset once (after the ROM bootloader's jump) or jump into the ROM bootloader (src/boot.rs); behind
+    // the CAN bootloader, src/boot_behind.rs
     let early = boot::early();
     // RTT channel: the log's tee (src/log.rs)
     log::init_rtt();
     info!("cannify_micro starting...");
     boot::log(&early);
     let last_reset = last_reset::boot(); // reset cause and crash record (src/last_reset.rs), logged
-    let mut config = embassy_stm32::Config::default();
-    // Clock tree: the 12 MHz crystal Y2 (HSE) feeds the PLL: 12 MHz / 3 * 80 = 320 MHz VCO, R divider 5 = 64 MHz
-    // system clock, the chip's maximum. AHB and APB run at 64 MHz too (embassy's default prescalers). The FDCAN
-    // kernel clock is the PLL's Q output, 320 MHz / 8 = 40 MHz: exact bit times for the usual rates, 5 and 8 Mbit/s
-    // of CAN FD among them.
-    config.rcc.hse = Some(Hse {
-        freq: embassy_stm32::time::Hertz::mhz(12),
-        mode: HseMode::Oscillator,
-    });
-    config.rcc.pll = Some(Pll {
-        source: PllSource::HSE,
-        prediv: PllPreDiv::DIV3,
-        mul: PllMul::MUL80,
-        divp: None,
-        divq: Some(PllQDiv::DIV8),
-        divr: Some(PllRDiv::DIV5),
-    });
-    config.rcc.sys = Sysclk::PLL1_R;
-    config.rcc.mux.fdcansel = embassy_stm32::rcc::mux::Fdcansel::PLL1_Q;
+    // the clock tree, shared with the bootloader: 64 MHz from the crystal, 40 MHz for the FDCAN
+    let mut config = clock::config();
     // USB clock: HSI48, trimmed by CRS from USB start-of-frame packets
     config.rcc.hsi48 = Some(Hsi48Config {
         sync_from_usb: true,
     });
     config.rcc.mux.usbsel = mux::Usbsel::HSI48;
     let p = embassy_stm32::init(config);
-    // Flash prefetch: embassy-stm32 0.6 sets the flash wait states on the G0 but leaves PRFTEN off, so sequential
-    // fetches stall with wait states (8-16% slower code at 64 MHz); embassy main turns it on itself (#7276).
-    // ES0548 2.2.10: on this dual-bank part prefetch can fail on a branch into the other flash bank, so all code has
-    // to stay in bank 1 (memory.x stops the link otherwise); clear PRFTEN instead when the code outgrows it.
-    embassy_stm32::pac::FLASH
-        .acr()
-        .modify(|w| w.set_prften(true));
-    init::init();
+    clock::enable_prefetch();
+    clock::enable_backup_registers(); // for cnt's backup counters and the boot word
     boot::after_init(spawner, &early); // the boot word again, the rescue after a boot loop, the reboot task
 
     let settings = settings::SettingsStore::load(p.FLASH).await;
@@ -83,9 +61,11 @@ async fn main(spawner: embassy_executor::Spawner) {
     let state = ww::ServerState::new(last_reset, settings, pins, led_mode).await;
     let driver = ww::usb_driver(p.USB, p.PA12, p.PA11);
     let can = can::CanPeripherals {
-        tx: p.PD1,
-        rx: p.PB8,
-        standby: p.PC13,
+        pins: CanPins {
+            tx: p.PD1,
+            rx: p.PB8,
+            standby: p.PC13,
+        },
         tim3: p.TIM3,
     };
     ww::start(spawner, driver, can, state);

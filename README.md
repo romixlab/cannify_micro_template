@@ -20,6 +20,9 @@ carries its defmt log. `bedrock_fw.json` records the generator answers; see AGEN
 |---|---|
 | `cannify_micro_api/` | `#![no_std]` API crate: the `CannifyMicroApi` trait and its data types, shared by the firmware and every host |
 | `firmware/` | the firmware (embassy, defmt): `src/ww.rs` and `src/ww/device.rs` implement the API, `src/settings.rs` the settings store, `src/last_reset.rs` the crash record, `src/log.rs` the stored log, `src/boot.rs` the reboots into the ROM bootloader |
+| `cannify_micro_image/` | seals the firmware linked behind the CAN bootloader into the image it installs (`just app-image`) |
+| `cannify_micro_board/` | what the firmware and the bootloader share: clock tree, CAN controller, node id, and the settings record |
+| `bootloader/` | the CAN bootloader, see [its README](bootloader/README.md); `cannify_micro_boot/` holds its start decision, `cannify_micro_boot_api/` its API |
 | `cannify_micro_client/` | Rust client library: typed methods over the generated WireWeaver client |
 | `cannify_micro_cli/` | `cannify`, the command line over the library |
 | `cannify_micro_py/` | `cannify_micro`, the Python module over the library (PyO3, maturin) |
@@ -152,7 +155,8 @@ the firmware itself after four boots in a row that each ended within 10 s (a boo
 it as `last result  Recovery` in `cannify dfu`). The ROM bootloader's USB DFU is on PA11 / PA12, which on this board
 is the USB-C J3 itself: the PC sees an `STM32  BOOTLOADER` DFU device on the same cable. ST's AN2606 lists the ROM's
 other interfaces. The ROM bootloader stays until the next reset (J1-6, a power cycle), which starts the firmware
-again; the probe reaches the chip whatever runs on it, so `just flash` works from the ROM bootloader too. Flashing
+again; the probe reaches the chip whatever runs on it, so `just flash` works from the ROM bootloader too.
+Behind the CAN bootloader this differs, see [Bootloader over CAN](#bootloader-over-can). Flashing
 four times within 10 s of each other counts as a boot loop as well: the fourth boot lands in the ROM bootloader, the
 next reset or flash comes back.
 
@@ -221,6 +225,43 @@ The board has no bus terminator, so the bus needs 120 Ω at each end. A PC reach
 interface or a gs_usb adapter, as WireWeaver's
 [CAN transport](https://github.com/vhrdtech/wire_weaver/blob/master/docs/transport/can.md) describes. Keep one
 request in flight per node: the receive FIFO of the STM32G0 holds 3 frames.
+
+## Bootloader over CAN
+
+The [bootloader](bootloader/README.md) installs firmware over the CAN bus, for a board that is out of reach of a USB
+cable or a debug probe. It takes the first 64 KB of the flash, checks the application at every start, and stays on the
+bus when there is no valid application or when a host calls it.
+
+A start of the application takes longer with it: the check of the application, estimated at one to two seconds and not
+yet measured, and 300 ms in which the bootloader listens for a call.
+
+The images are not signed, so anyone on the bus can install firmware.
+
+The firmware runs behind the bootloader when it is built with the cargo feature `bootloader`, off by default. It is then
+linked at `0x08010000`, in a slot of 438 KB with 192 KB for code (flash bank 1, erratum ES0548 2.2.10).
+
+```sh
+just app-image           # build that firmware and seal it with chunky: product 0x0B129001, unsigned
+just flash-all           # put the bootloader and the sealed firmware on a board through the probe
+ww dfu flash firmware/target/behind-bootloader/cannify_micro.app.bin   # later updates, over CAN
+```
+
+`ww dfu flash` comes from [chunky](https://github.com/romixlab/chunky_mcu_updater)'s `ww-chunky`; give `ww` the CAN
+link to the board as for any other command. The image carries the version of `firmware/Cargo.toml`.
+
+Where `cannify boot reboot --updater` (`device.boot.reboot`) goes depends on the link it is asked over:
+
+| Asked over | Goes to | The host then sees |
+|---|---|---|
+| CAN | the CAN bootloader | the same node, now the bootloader's API |
+| USB | the STM32 ROM bootloader | an `STM32  BOOTLOADER` DFU device; nothing on CAN |
+
+`ww dfu flash` therefore updates over CAN only. A flash through the ROM bootloader at `0x08000000` (`just flash` as
+well) replaces the CAN bootloader; `just flash-all` puts it back.
+
+The firmware feeds the watchdog that the bootloader started, and marks its start healthy once another node on CAN
+acknowledges a frame or a USB host addresses the board. A board with neither is not marked: after three resets without
+a power cycle it stays in the bootloader.
 
 ## Python
 
@@ -300,8 +341,8 @@ removes the template's snapshot and saves the renamed crate's first one.
 ## Template upgrades
 
 `bedrock_fw.json` records the generator version and every answer; `AGENTS.md` has the upgrade procedure an agent
-follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the two
-`Cargo.lock` files (`firmware/Cargo.lock` and the root's).
+follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the three
+`Cargo.lock` files (the root's, `firmware/Cargo.lock`, and `bootloader/Cargo.lock`).
 
 ## Licence
 
