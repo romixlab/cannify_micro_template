@@ -5,6 +5,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Built on wire_weaver 0.33.0, ww_stdlib 0.36.0 and canzone 0.6.12.
+- A bit rate set for this node alone goes back after 4 s unless the host confirms it.
+- One stray message from the node's own id no longer takes the id away; `bus_own_id_heard` counts them.
+
 ## [0.5.8] - 2026-12-31
 
 ### Changed

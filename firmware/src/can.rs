@@ -113,8 +113,8 @@ impl CanLink {
     pub async fn take(&mut self, event: Event) {
         match event {
             Event::NodeId(kept) => self.own = kept.and_then(chorus::can_id),
-            // silent with its id kept: nothing to set up
-            Event::IdConflict(_) => {}
+            // the id stays, or the node is silent with its id kept: nothing to set up
+            Event::IdConflict(_) | Event::OwnIdHeard(_) => {}
             Event::SetBitRate(rates) => {
                 if let Some(rate) = chorus::bit_rate(rates) {
                     self.rate = rate;
