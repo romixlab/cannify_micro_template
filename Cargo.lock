@@ -127,6 +127,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
+name = "bedrock_rom_boot"
+version = "0.1.0"
+source = "git+https://github.com/romixlab/embedded_bedrock#0a84534bd00e279f0b3222e2457c70bdf12d2e5b"
+
+[[package]]
 name = "bitflags"
 version = "1.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -185,6 +190,22 @@ dependencies = [
  "ww_timebase",
  "ww_uid",
  "ww_user_info",
+]
+
+[[package]]
+name = "cannify_micro_boot"
+version = "0.1.0"
+dependencies = [
+ "bedrock_rom_boot",
+]
+
+[[package]]
+name = "cannify_micro_boot_api"
+version = "0.1.0"
+dependencies = [
+ "wire_weaver_evolution",
+ "ww_api",
+ "ww_dfu",
 ]
 
 [[package]]

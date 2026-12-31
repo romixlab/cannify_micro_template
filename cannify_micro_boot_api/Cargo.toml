@@ -1,0 +1,24 @@
+[package]
+name = "cannify_micro_boot_api"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "WireWeaver API of the cannify_micro bootloader: firmware updates over CAN"
+publish = false
+
+[package.metadata.wire_weaver]
+# the API's wire version (EVO-31)
+wire = "w1.0"
+
+[features]
+# owned (alloc) variants of the API types, for host-side users
+std = ["ww_api/std", "ww_dfu/std"]
+
+[dependencies]
+ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# the update traits: a host finds them by their ids in the ww_global ledger, in the bootloader as in any other device
+ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+
+[dev-dependencies]
+# the evolution check (tests/evolution.rs): this crate compared with its snapshots in api_snapshots/
+wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver" }
