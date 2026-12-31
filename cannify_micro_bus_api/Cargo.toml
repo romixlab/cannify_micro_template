@@ -1,6 +1,6 @@
 [package]
 name = "cannify_micro_bus_api"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 description = "WireWeaver bus API (Chorus) of the CAN bus the cannify_micro boards share"
 

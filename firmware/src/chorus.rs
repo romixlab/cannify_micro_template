@@ -181,7 +181,10 @@ pub async fn keep(event: Event, settings: &mut crate::settings::SettingsStore) {
         }
         Event::OwnIdHeard(node) => {
             cnt!(bus_own_id_heard: u32);
-            warn!("chorus: another board sent from the node id {}, kept for now", node.0.0);
+            warn!(
+                "chorus: another board sent from the node id {}, kept for now",
+                node.0.0
+            );
         }
         Event::SetBitRate(rates) => {
             let Some(rate) = bit_rate(rates) else {

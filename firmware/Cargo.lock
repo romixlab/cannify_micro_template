@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "cannify_micro_api"
-version = "0.3.5"
+version = "0.3.6"
 dependencies = [
  "defmt 1.2.0",
  "ww_api",
@@ -273,7 +273,7 @@ dependencies = [
 
 [[package]]
 name = "cannify_micro_bus_api"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "ww_api",
  "ww_indication",
