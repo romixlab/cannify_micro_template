@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.9] - 2027-01-01
+
 ### Changed
 
 - Built on wire_weaver 0.33.0, ww_stdlib 0.36.0 and canzone 0.6.12.
