@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.7] - 2026-12-31
+
 ### Changed
 
 - The CAN controller takes only frames to the node, all nodes and its group `lamps`, not to other groups.
