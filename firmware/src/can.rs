@@ -5,8 +5,8 @@
 //!
 //! The same server takes the bus requests (Chorus, src/chorus.rs) and takes part in discovery.
 //!
-//! WireWeaver frames have 29-bit identifiers: the controller keeps only extended data frames to this node, to a group
-//! or to every node (`wire_weaver_can_mcan::set_filters`), and rejects the rest. The board has no bus terminator.
+//! WireWeaver frames have 29-bit identifiers: the controller keeps only extended data frames to this node, to its
+//! groups or to every node (`wire_weaver_can_mcan::set_filters`), and rejects the rest. The board has no bus terminator.
 
 use cannify_micro_api::CanBitRate;
 use canzone::config::{GlobalFilter, NonMatchingFilter, TimestampSource};
@@ -25,7 +25,7 @@ use ww_device::can::{CanSink, CanSource};
 use ww_device::timed::NoTimed;
 use ww_device::transport::RxFramer;
 use ww_device::ww_link::CanFraming;
-use ww_device::ww_link::can::{AnonymousId, CLASSIC_FRAME_LEN, CanFilter, CanNodeId, CanSender};
+use ww_device::ww_link::can::{AnonymousId, CLASSIC_FRAME_LEN, CanFilters, CanNodeId, CanSender};
 use ww_device::{EmbassyClock, FramedRx, FramedTx, Server};
 use ww_tap::NoTap;
 
@@ -132,7 +132,7 @@ impl CanLink {
     }
 
     /// Takes the controller off the bus and back with the filters of node `own` and the bit timing of `rate`. A node
-    /// without a node id (`None`) takes only the frames to groups and to every node. The frames queued in the
+    /// without a node id (`None`) takes only the frames to its groups and to every node. The frames queued in the
     /// controller go out first (the answer to the request that asked for the change), for at most the send timeout.
     async fn reconfigure(&mut self, own: Option<CanNodeId>, rate: CanBitRate) {
         let Some(timing) = bit_timing(rate) else {
@@ -144,10 +144,7 @@ impl CanLink {
             .controller
             .reconfigure(|can| {
                 can.set_nominal_bit_timing(timing);
-                match own {
-                    Some(own) => set_filters(can, &[CanFilter::to_node(own), CanFilter::MULTICAST]),
-                    None => set_filters(can, &[CanFilter::MULTICAST]),
-                }
+                set_filters(can, filters_of(own).as_slice())
             })
             .await;
         match result {
@@ -161,6 +158,14 @@ impl CanLink {
             }
         }
     }
+}
+
+/// The 29-bit filters of the STM32G0's controller.
+const FILTERS_MAX: usize = 8;
+
+/// What the controller takes for the node: the frames to `own`, to every node and to the groups the node is in.
+fn filters_of(own: Option<CanNodeId>) -> CanFilters<FILTERS_MAX> {
+    CanFilters::of_node(own, chorus::groups())
 }
 
 /// The pins and the controller of the CAN link.
@@ -248,10 +253,7 @@ pub fn init(
             .set_reject_remote_standard_frames(true)
             .set_reject_remote_extended_frames(true),
     );
-    unwrap!(set_filters(
-        &mut can,
-        &[CanFilter::to_node(own), CanFilter::MULTICAST]
-    ));
+    unwrap!(set_filters(&mut can, filters_of(Some(own)).as_slice()));
     let can = unwrap!(can.into_normal().map_err(|(e, _)| e));
     let can = CAN
         .init(McanCan::new(can, TxFormat::Classic, RX_QUEUE.take()).with_timestamps(frame_clock));

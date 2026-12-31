@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The CAN controller takes only frames to the node, all nodes and its group `lamps`, not to other groups.
+- Built on wire_weaver 0.29.0, ww_stdlib 0.31.0 and canzone 0.6.11.
+
 ## [0.5.6] - 2026-12-29
 
 ### Changed

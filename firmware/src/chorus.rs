@@ -73,6 +73,11 @@ static MEMBERSHIPS: [Membership; 1] = [Membership {
     rank: Rank::new(LAMPS_RANK),
 }];
 
+/// The numbers of the groups the node is in, for the controller's filters.
+pub fn groups() -> impl Iterator<Item = u8> {
+    MEMBERSHIPS.iter().map(|membership| membership.group.0)
+}
+
 /// The node and its discovery, for a board that kept the node id `kept`. The chip's unique id names the board to a host that gives
 /// it another node id or bit rate; `seed` varies the random waits of two boards that start together.
 pub fn init(kept: KeptId, policy: CanIdPolicy, seed: u32) -> Bus {
