@@ -40,4 +40,4 @@ SECTIONS
 /* ES0548 2.2.10 (STM32G0B1/G0C1 errata, every silicon revision): a code prefetch can fail on a branch or call into
    the other flash bank and run wrong instructions. Flash prefetch is on (cannify_micro_board/src/clock.rs), so all code stays in bank 1.
    When this fails: turn prefetch off there and delete this ASSERT, or make the code smaller (opt-level "s"). */
-ASSERT(__etext <= 0x08040000, "code reaches flash bank 2 with prefetch on (ES0548 2.2.10): see memory.x");
+ASSERT(__etext <= 0x08040000, "code reaches flash bank 2 with prefetch on (ES0548 2.2.10): see memory-standalone.x");

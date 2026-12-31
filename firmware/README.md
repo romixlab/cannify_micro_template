@@ -27,7 +27,7 @@ cargo run --release
 
 ## Memory layout
 
-See `memory.x`. Summary:
+See `memory-standalone.x`. Summary:
 
 | region | origin | size | |
 |---|---|---|---|
@@ -106,6 +106,6 @@ See `memory.x`. Summary:
 
 ## TODO after generation
 
-* Review every `TODO` in the sources and `memory.x`
+* Review every `TODO` in the sources and `memory-standalone.x`
 * Configure the clock tree and pin assignments for your board
 * errata: read https://www.st.com/resource/en/errata_sheet/dm00760234-stm32g0b1xbxcxe-device-errata-stmicroelectronics.pdf for your silicon revision (DBGMCU_IDCODE REV_ID), and http://www.efton.sk/STM32/gotcha/ (references/errata.md)

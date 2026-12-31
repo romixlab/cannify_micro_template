@@ -12,7 +12,7 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | FW-3 | Settings store in flash (`ww_settings`, 8 KiB at the end of the flash, ECC-safe reads) with the board's label | 🧪 | `firmware/src/settings.rs` |
 | FW-4 | `cnt` event counters in RAM and in backup registers (survive a reset) | 🧪 | `cnt tui` shows them |
 | FW-5 | Crash capture: HardFault and panic record kept across a reset, reset cause, boot counter | 🧪 | `bedrock_crash`, `firmware/src/last_reset.rs` |
-| FW-6 | ES0548 (dual-bank prefetch) guard: flash prefetch on, code kept in bank 1 by a link-time assert | 🧪 | `firmware/memory.x` |
+| FW-6 | ES0548 (dual-bank prefetch) guard: flash prefetch on, code kept in bank 1 by a link-time assert | 🧪 | `firmware/memory-standalone.x` |
 | FW-7 | Clock tree for the CANnify Micro | 🧪 | `cannify_micro_board/src/clock.rs` |
 | FW-8 | The device suite (`device` in the API) | 🧪 | `firmware/src/ww/device.rs` |
 | FW-9 | D14 breathes by default: TIM15_CH1 PWM on PB14 at 1 kHz through embedded_bedrock's `bedrock_led`; `led_on` / `led_off` hold it solid; `leds` (mode, brightness, identify); embassy's time driver named explicitly (TIM4) so TIM15 stays free | 🧪 | `firmware/src/led.rs`, `src/ww/leds.rs` |
