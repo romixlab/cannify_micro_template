@@ -13,7 +13,8 @@ fn main() -> Result<()> {
     else {
         bail!("usage: cannify_micro_image ELF FIRMWARE_CARGO_TOML IMAGE")
     };
-    let manifest = std::fs::read_to_string(&manifest).context("reading the firmware's Cargo.toml")?;
+    let manifest =
+        std::fs::read_to_string(&manifest).context("reading the firmware's Cargo.toml")?;
     let version = package_version(&manifest)?;
     let elf = std::fs::read(&elf).context("reading the ELF")?;
     let image = seal(&elf, version)?;

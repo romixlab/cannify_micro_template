@@ -97,7 +97,10 @@ pub fn watch(usb_up: bool) {
     if answers.proves_healthy() {
         bedrock_rom_boot::mark_healthy();
         HEALTHY.store(true, Ordering::Relaxed);
-        info!("boot: healthy (usb {}, can {}, a minute {})", answers.usb, answers.can, answers.steady);
+        info!(
+            "boot: healthy (usb {}, can {}, a minute {})",
+            answers.usb, answers.can, answers.steady
+        );
     }
 }
 
