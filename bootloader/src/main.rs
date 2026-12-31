@@ -177,7 +177,7 @@ fn serve(
     let node = ChunkyNode::new(
         config,
         slot.clone(),
-        slot.prefix(GEOMETRY.image_len()),
+        slot,
         InPlaceUpdater::new(Part::new(flash, GEOMETRY.state), is_verified),
         buffer,
     );
