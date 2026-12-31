@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Built on wire_weaver 0.31.0 and ww_stdlib 0.34.0.
+
 ## [0.5.7] - 2026-12-31
 
 ### Changed
