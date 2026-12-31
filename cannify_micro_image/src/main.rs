@@ -17,6 +17,7 @@ fn main() -> Result<()> {
     let version = package_version(&manifest)?;
     let elf = std::fs::read(&elf).context("reading the ELF")?;
     let image = seal(&elf, version)?;
+    let out = std::path::PathBuf::from(out);
     std::fs::write(&out, &image).context("writing the image")?;
     println!(
         "{}: {} bytes, product {PRODUCT_ID:#010x}, version {version:#08x}, unsigned",
