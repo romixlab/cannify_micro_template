@@ -36,6 +36,11 @@ hooks *args:
 test *flags:
     cargo test --workspace --locked {{flags}}
 
+# Check the bootloader's own routines for copying, filling and dividing (bootloader/src/builtins.rs) on an emulated
+# Cortex-M0, and count the instructions of its SHA-256; needs qemu-system-arm
+test-bootloader:
+    cd bootloader/qemu && cargo run --release --locked
+
 # Compare the API crates (device, bus, bootloader) with their snapshots in api_snapshots/: fails without a snapshot of
 # the current version or on a change without the version bump it needs, and says which version to put into the crate's
 # Cargo.toml (also part of `just test`)
@@ -57,12 +62,15 @@ lint: && bootloader
     cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
     cd bootloader && cargo fmt --all --check
     cd bootloader && cargo clippy --bins --locked -- -D warnings
+    cd bootloader/qemu && cargo fmt --all --check
+    cd bootloader/qemu && cargo clippy --bins --locked -- -D warnings
 
 # Format the host workspace, the firmware and the bootloader
 fmt:
     cargo fmt --all
     cd firmware && cargo fmt --all
     cd bootloader && cargo fmt --all
+    cd bootloader/qemu && cargo fmt --all
 
 # Build, flash and run the dev firmware with its defmt log (probe-rs); Ctrl-C stops the log, the firmware keeps running.
 # The ELF goes into the ELF directory by its build id (cnt elf add), so `cannify counters|log` decode from anywhere
@@ -82,7 +90,7 @@ pins *args:
 build-fw:
     cd firmware && cargo build --release --locked
 
-# Build the release CAN bootloader; the link fails above 64 KB (bootloader/memory.x)
+# Build the release CAN bootloader; the link fails above 62 KB, so that 2 of its 64 KB stay free (bootloader/memory.x)
 bootloader:
     cd bootloader && cargo build --release --locked
 

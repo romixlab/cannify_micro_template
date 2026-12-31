@@ -40,7 +40,8 @@ not worked around here.
 just test          # host tests
 just lint          # fmt check, clippy (host and firmware), release firmware build
 just run           # dev firmware with its defmt log
-just bootloader    # release build of the bootloader, at most 64 KB
+just bootloader      # release build of the bootloader, at most 62 KB
+just test-bootloader # its assembly routines on an emulated Cortex-M0 (qemu-system-arm)
 just flash         # release firmware through the probe
 just install       # cannify on this PC
 just py / just py-example / just test-py

@@ -1,0 +1,22 @@
+[package]
+name = "bootloader_qemu"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Runs the bootloader's memory and division routines on an emulated Cortex-M0"
+publish = false
+
+# standalone crate: it builds for thumbv6m-none-eabi and needs nothing of the bootloader but src/builtins.rs
+[workspace]
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+cortex-m-semihosting = "0.5"
+sha2 = { version = "0.10", default-features = false, features = ["force-soft-compact"] }
+
+[profile.release]
+codegen-units = 1
+debug = 2
+lto = "fat"
+opt-level = "z"

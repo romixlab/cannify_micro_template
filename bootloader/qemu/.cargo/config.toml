@@ -1,0 +1,6 @@
+[target.thumbv6m-none-eabi]
+# 1 ns of the emulated time for each instruction: the counts are the same on every PC
+runner = "qemu-system-arm -machine microbit -nographic -icount shift=0 -semihosting-config enable=on,target=native -kernel"
+
+[build]
+target = "thumbv6m-none-eabi"
