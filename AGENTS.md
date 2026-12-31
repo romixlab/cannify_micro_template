@@ -14,7 +14,8 @@ workspace: they build for `thumbv6m-none-eabi`, each with its own `.cargo/config
 - `cannify_micro_bus_api/` — the bus API (`CannifyMicroBus`, Chorus): the roles and groups the boards of one CAN bus
   share; `firmware/src/chorus.rs` is the node. `docs/add-your-own-function.md` explains it to a user.
 - `bootloader/` — the CAN bootloader (its README); `cannify_micro_boot/` its tested start decision, `cannify_micro_boot_api/`
-  its API; `cannify_micro_board/` — clock, CAN, node id and settings record, shared by both programs.
+  its API; `cannify_micro_board/` — clock, CAN, node id and settings record, shared by both programs;
+  `cannify_micro_image/` seals the firmware built with feature `bootloader` (`just app-image`).
 - `cannify_micro_client/` — the library: the generated WireWeaver client (`CannifyClient`) and the typed `Cannify` on
   top with one `Error`. Everything that talks to the board lives here; the CLI and the Python module only parse and
   print.

@@ -4,7 +4,7 @@
 # code both share.
 [workspace]
 resolver = "3"
-members = ["cannify_micro_api", "cannify_micro_bus_api", "cannify_micro_boot", "cannify_micro_boot_api", "cannify_micro_client", "cannify_micro_cli", "cannify_micro_py"]
+members = ["cannify_micro_api", "cannify_micro_bus_api", "cannify_micro_boot", "cannify_micro_boot_api", "cannify_micro_image", "cannify_micro_client", "cannify_micro_cli", "cannify_micro_py"]
 exclude = ["firmware", "bootloader", "cannify_micro_board"]
 
 [workspace.package]

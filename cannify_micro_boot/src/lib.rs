@@ -7,6 +7,9 @@
 //! [`decide`] and [`word_after`] are plain functions on what the bootloader found, so they are tested on a PC.
 #![no_std]
 
+#[cfg(feature = "app")]
+pub mod app;
+
 pub use bedrock_rom_boot::{BOOT_LOOP_LIMIT, BootWord, Reboot};
 
 /// The product number an image must carry to be installed on this board.

@@ -1,5 +1,7 @@
 //! The start decision of the bootloader.
 
+mod app;
+
 use cannify_micro_boot::{
     BOOT_LOOP_LIMIT, BootWord, Call, Decision, Image, Reason, Reboot, Vectors, decide, word_after,
     word_released,

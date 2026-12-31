@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - CAN bootloader in `bootloader/`: verifies the application at every start and installs unsigned firmware over the bus (FW-103).
+- Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
 - `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
 
 ## [0.5.9] - 2027-01-01
