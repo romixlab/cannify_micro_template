@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 
+// behind the CAN bootloader, `boot` is another module with the same three calls
+#[cfg_attr(feature = "bootloader", path = "boot_behind.rs")]
 mod boot;
 mod can;
 mod chorus;
@@ -23,7 +25,8 @@ use embassy_time::Timer;
 
 #[embassy_executor::main]
 async fn main(spawner: embassy_executor::Spawner) {
-    // First: may reset once (after the ROM bootloader's jump) or jump into the ROM bootloader (src/boot.rs)
+    // First: may reset once (after the ROM bootloader's jump) or jump into the ROM bootloader (src/boot.rs); behind
+    // the CAN bootloader, src/boot_behind.rs
     let early = boot::early();
     // RTT channel: the log's tee (src/log.rs)
     log::init_rtt();

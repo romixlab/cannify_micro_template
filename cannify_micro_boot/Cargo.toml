@@ -6,6 +6,18 @@ license.workspace = true
 description = "What the B129A's bootloader and its application agree on: the start decision, the product and the slot"
 publish = false
 
+[features]
+# what the application behind the bootloader needs (src/app.rs); the bootloader leaves it off
+app = ["dep:chunky"]
+
 [dependencies]
 # the boot word in TAMP_BKP4R, without a chip family: its layout and decisions only
 bedrock_rom_boot = { git = "https://github.com/romixlab/embedded_bedrock" }
+# the slot's layout and descriptor, for the application (src/app.rs)
+chunky = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["series-stm32g0", "unsigned"], optional = true }
+
+[dev-dependencies]
+# this crate with `app`, so its tests run with `cargo test`
+cannify_micro_boot = { path = ".", features = ["app"] }
+# seals a test image the way a host does
+chunky_server = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next" }

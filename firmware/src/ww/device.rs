@@ -286,7 +286,7 @@ impl ServerState {
 }
 
 // ww_dfu::BootControl at device.boot and ww_dfu::UpdateNode at device.dfu.node: the firmware in place, updated by
-// the STM32 ROM bootloader (src/boot.rs).
+// the STM32 ROM bootloader (src/boot.rs), or by the CAN bootloader (src/boot_behind.rs).
 impl ServerState {
     pub(super) fn device_boot_boot_state(
         &mut self,
@@ -310,13 +310,19 @@ impl ServerState {
     }
 
     /// The reply goes out first: the reset follows `bedrock_rom_boot::REPLY_MS` later (src/boot.rs).
+    ///
+    /// Behind the CAN bootloader, `Updater` asked over CAN is that bootloader and asked over USB the STM32 ROM
+    /// bootloader (src/boot_behind.rs). A flash through the ROM bootloader at 0x08000000 replaces the CAN bootloader.
     pub(super) fn device_boot_reboot(
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
         into: BootTarget,
     ) -> RpcResult<Result<(), Error<'_, DfuError>>> {
         defmt::info!("reboot into {}", into);
+        #[cfg(not(feature = "bootloader"))]
         bedrock_rom_boot::request_reboot(bedrock_rom_boot::dfu::reboot_target(into));
+        #[cfg(feature = "bootloader")]
+        crate::boot::request(_cx.medium(), into);
         Ready(Ok(()))
     }
 
@@ -324,10 +330,11 @@ impl ServerState {
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
     ) -> RpcResult<NodeInfo<'_>> {
-        Ready(bedrock_rom_boot::dfu::node(
-            PRODUCT,
-            bedrock_rom_boot::fell_back(),
-        ))
+        #[cfg(not(feature = "bootloader"))]
+        let node = bedrock_rom_boot::dfu::node(PRODUCT, bedrock_rom_boot::fell_back());
+        #[cfg(feature = "bootloader")]
+        let node = crate::boot::node(PRODUCT);
+        Ready(node)
     }
 }
 

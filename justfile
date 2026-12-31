@@ -11,6 +11,10 @@ chip := "STM32G0B1CETx"
 fw_dir := "firmware/target/thumbv6m-none-eabi"
 # the same from inside firmware/
 fw_elf_dir := "target/thumbv6m-none-eabi"
+# the firmware behind the CAN bootloader builds into a directory of its own, so it never passes for the other one
+app_elf := "firmware/target/behind-bootloader/thumbv6m-none-eabi/release/cannify_micro"
+app_image := "firmware/target/behind-bootloader/cannify_micro.app.bin"
+boot_elf := "bootloader/target/thumbv6m-none-eabi/release/cannify_micro_bootloader"
 # The probe every recipe uses: the ST-LINK on J2 (0483:374b), never another probe on the PC; with two
 # CANnify boards attached, CANNIFY_PROBE=SERIAL (`probe-rs list`) picks one, `cannify` takes the same variable
 probe := "0483:374b" + if env("CANNIFY_PROBE", "") == "" { "" } else { ":" + env("CANNIFY_PROBE") }
@@ -49,6 +53,8 @@ lint: && bootloader
     cd firmware && cargo fmt --all --check
     cd firmware && cargo clippy --bins --locked -- -D warnings
     cd firmware && cargo build --release --locked
+    cd firmware && cargo clippy --bins --locked --features bootloader --target-dir target/behind-bootloader -- -D warnings
+    cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
     cd bootloader && cargo fmt --all --check
     cd bootloader && cargo clippy --bins --locked -- -D warnings
 
@@ -80,10 +86,24 @@ build-fw:
 bootloader:
     cd bootloader && cargo build --release --locked
 
-# Flash the release firmware through the probe and reset the board; its ELF goes into the ELF directory (cnt elf add)
+# Flash the release firmware through the probe and reset the board; its ELF goes into the ELF directory (cnt elf add).
+# It starts at 0x08000000, so it replaces a CAN bootloader (`just flash-all` keeps one)
 flash: build-fw
     cnt elf add {{fw_dir}}/release/cannify_micro
     probe-rs download --chip {{chip}} --probe {{probe}} {{fw_dir}}/release/cannify_micro
+    probe-rs reset --chip {{chip}} --probe {{probe}}
+
+# Build the release firmware for its slot behind the CAN bootloader (0x08010000) and seal it with chunky into the image
+# of the whole slot: product 0x0B129001, unsigned, the version of firmware/Cargo.toml
+app-image:
+    cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
+    cnt elf add {{app_elf}}
+    cargo run --locked -p cannify_micro_image -- {{app_elf}} firmware/Cargo.toml {{app_image}}
+
+# Put the CAN bootloader and the sealed firmware on a board through the probe and reset it; the settings stay
+flash-all: bootloader app-image
+    probe-rs download --chip {{chip}} --probe {{probe}} {{boot_elf}}
+    probe-rs download --chip {{chip}} --probe {{probe}} --binary-format bin --base-address 0x08010000 {{app_image}}
     probe-rs reset --chip {{chip}} --probe {{probe}}
 
 # Attach to the running dev firmware's defmt log without flashing (stop it before using `cannify`: one probe, one user)

@@ -358,6 +358,9 @@ async fn server_task(
             Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,
             Either4::Fourth(()) => state.settings.persist_if_due().await,
         }
+        // the watchdog of the CAN bootloader, fed by the loop that does the board's work
+        #[cfg(feature = "bootloader")]
+        crate::boot::watch(usb.is_up());
         crate::log::pump(&mut state.log_frames).await;
         if usb.is_up()
             && state
