@@ -6,13 +6,15 @@ changes under `[Unreleased]` until a release. [README.md](README.md) explains th
 
 ## Layout
 
-The repo is a Cargo workspace of host crates plus the firmware as a standalone crate (`firmware/`, excluded from the
-workspace: it builds for `thumbv6m-none-eabi` with its own `.cargo/config.toml` and `Cargo.lock`):
+The repo is a Cargo workspace of host crates plus two standalone crates, `firmware/` and `bootloader/` (excluded from the
+workspace: they build for `thumbv6m-none-eabi`, each with its own `.cargo/config.toml` and `Cargo.lock`):
 
 - `cannify_micro_api/` — the API trait, shared by the firmware and the hosts (a workspace member and the firmware's
   path dependency).
 - `cannify_micro_bus_api/` — the bus API (`CannifyMicroBus`, Chorus): the roles and groups the boards of one CAN bus
   share; `firmware/src/chorus.rs` is the node. `docs/add-your-own-function.md` explains it to a user.
+- `bootloader/` — the CAN bootloader (its README); `cannify_micro_boot/` its tested start decision, `cannify_micro_boot_api/`
+  its API; `cannify_micro_board/` — clock, CAN, node id and settings record, shared by both programs.
 - `cannify_micro_client/` — the library: the generated WireWeaver client (`CannifyClient`) and the typed `Cannify` on
   top with one `Error`. Everything that talks to the board lives here; the CLI and the Python module only parse and
   print.
@@ -37,6 +39,7 @@ not worked around here.
 just test          # host tests
 just lint          # fmt check, clippy (host and firmware), release firmware build
 just run           # dev firmware with its defmt log
+just bootloader    # release build of the bootloader, at most 64 KB
 just flash         # release firmware through the probe
 just install       # cannify on this PC
 just py / just py-example / just test-py
@@ -46,7 +49,7 @@ just py / just py-example / just test-py
 
 - Adding to the API: trait first (`cannify_micro_api`), then the firmware (`firmware/src/ww.rs`), then a typed
   method in the client, then the CLI and Python. Bump the API crate's version: `just api-check` (also in `just test`,
-  CI and `.githooks/pre-commit`) compares both API crates with their `api_snapshots/` and names the bump a change needs;
+  CI and `.githooks/pre-commit`) compares the three API crates with their `api_snapshots/` and names the bump a change needs;
   `just api-save` saves (or refreshes) the current version's snapshot. Never edit or re-save a committed snapshot
   of a released version to make the check pass; bump the version instead.
 - Conventional Commits with a scope: `feat(fw): ...`, `feat(client): ...`, `feat(cli): ...`, `feat(py): ...`,

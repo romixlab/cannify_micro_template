@@ -220,7 +220,7 @@ impl ServerState {
         _cx: &mut Context<'_, impl EventOut>,
         value: CanBitRate,
     ) -> SetResult<CommonError<'_>> {
-        if crate::can::bit_timing(value).is_none() {
+        if cannify_micro_board::can::bit_timing(value).is_none() {
             cnt!(can_bit_rate_refused: u32);
             return SetError(CommonError::InvalidArgument {
                 arg: 0.into(),
