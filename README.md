@@ -20,6 +20,8 @@ carries its defmt log. `bedrock_fw.json` records the generator answers; see AGEN
 |---|---|
 | `cannify_micro_api/` | `#![no_std]` API crate: the `CannifyMicroApi` trait and its data types, shared by the firmware and every host |
 | `firmware/` | the firmware (embassy, defmt): `src/ww.rs` and `src/ww/device.rs` implement the API, `src/settings.rs` the settings store, `src/last_reset.rs` the crash record, `src/log.rs` the stored log, `src/boot.rs` the reboots into the ROM bootloader |
+| `cannify_micro_board/` | what the firmware and the bootloader share: clock tree, CAN controller, node id, and the settings record |
+| `bootloader/` | the CAN bootloader, see [its README](bootloader/README.md); `cannify_micro_boot/` holds its start decision, `cannify_micro_boot_api/` its API |
 | `cannify_micro_client/` | Rust client library: typed methods over the generated WireWeaver client |
 | `cannify_micro_cli/` | `cannify`, the command line over the library |
 | `cannify_micro_py/` | `cannify_micro`, the Python module over the library (PyO3, maturin) |
@@ -222,6 +224,18 @@ interface or a gs_usb adapter, as WireWeaver's
 [CAN transport](https://github.com/vhrdtech/wire_weaver/blob/master/docs/transport/can.md) describes. Keep one
 request in flight per node: the receive FIFO of the STM32G0 holds 3 frames.
 
+## Bootloader over CAN
+
+The [bootloader](bootloader/README.md) installs firmware over the CAN bus, for a board that is out of reach of a USB
+cable or a debug probe. It takes the first 64 KB of the flash, checks the application at every start, and stays on the
+bus when there is no valid application or when a host calls it.
+
+A start of the application takes longer with it: the check of the application, estimated at one to two seconds and not
+yet measured, and 300 ms in which the bootloader listens for a call.
+
+The images are not signed, so anyone on the bus can install firmware. The firmware in `firmware/` does not run behind
+the bootloader yet: it is linked for the start of the flash.
+
 ## Python
 
 ```sh
@@ -300,8 +314,8 @@ removes the template's snapshot and saves the renamed crate's first one.
 ## Template upgrades
 
 `bedrock_fw.json` records the generator version and every answer; `AGENTS.md` has the upgrade procedure an agent
-follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the two
-`Cargo.lock` files (`firmware/Cargo.lock` and the root's).
+follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the three
+`Cargo.lock` files (the root's, `firmware/Cargo.lock`, and `bootloader/Cargo.lock`).
 
 ## Licence
 

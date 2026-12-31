@@ -1,4 +1,5 @@
-# CANnify Micro template: the firmware (firmware/, its .cargo/config.toml sets the target), the host workspace at
+# CANnify Micro template: the firmware (firmware/) and the CAN bootloader (bootloader/), whose .cargo/config.toml set
+# the target, the host workspace at
 # the root (API crate, client library, `cannify` command line, Python module).
 
 # Windows runs the recipes with cmd (`cd x && y` works there too): not every PC has Git's sh on PATH
@@ -31,28 +32,31 @@ hooks *args:
 test *flags:
     cargo test --workspace --locked {{flags}}
 
-# Compare the API crates with their snapshots in api_snapshots/ (the device's API and the bus API): fails without a
-# snapshot of the current version or on a change without the version bump it needs, and says which version to put into
-# the crate's Cargo.toml (also part of `just test`)
+# Compare the API crates (device, bus, bootloader) with their snapshots in api_snapshots/: fails without a snapshot of
+# the current version or on a change without the version bump it needs, and says which version to put into the crate's
+# Cargo.toml (also part of `just test`)
 api-check:
-    cargo test -p cannify_micro_api -p cannify_micro_bus_api --test evolution
+    cargo test -p cannify_micro_api -p cannify_micro_bus_api -p cannify_micro_boot_api --test evolution
 
 # Save (or refresh) the current version's snapshot; refuses a version not bumped enough. Commit api_snapshots/ with it
 api-save:
-    cargo test -p cannify_micro_api -p cannify_micro_bus_api --test evolution --config "env.WW_API_SAVE.value='1'" -- --nocapture
+    cargo test -p cannify_micro_api -p cannify_micro_bus_api -p cannify_micro_boot_api --test evolution --config "env.WW_API_SAVE.value='1'" -- --nocapture
 
-# Format check and clippy for the host workspace and the firmware; the firmware's release build must fit
-lint:
+# Format check and clippy for the host workspace, the firmware and the bootloader; both release builds must fit
+lint: && bootloader
     cargo fmt --all --check
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cd firmware && cargo fmt --all --check
     cd firmware && cargo clippy --bins --locked -- -D warnings
     cd firmware && cargo build --release --locked
+    cd bootloader && cargo fmt --all --check
+    cd bootloader && cargo clippy --bins --locked -- -D warnings
 
-# Format the host workspace and the firmware
+# Format the host workspace, the firmware and the bootloader
 fmt:
     cargo fmt --all
     cd firmware && cargo fmt --all
+    cd bootloader && cargo fmt --all
 
 # Build, flash and run the dev firmware with its defmt log (probe-rs); Ctrl-C stops the log, the firmware keeps running.
 # The ELF goes into the ELF directory by its build id (cnt elf add), so `cannify counters|log` decode from anywhere
@@ -71,6 +75,10 @@ pins *args:
 # Build the release firmware
 build-fw:
     cd firmware && cargo build --release --locked
+
+# Build the release CAN bootloader; the link fails above 64 KB (bootloader/memory.x)
+bootloader:
+    cd bootloader && cargo build --release --locked
 
 # Flash the release firmware through the probe and reset the board; its ELF goes into the ELF directory (cnt elf add)
 flash: build-fw
