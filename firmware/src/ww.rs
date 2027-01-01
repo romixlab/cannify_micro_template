@@ -9,19 +9,21 @@
 
 mod clock;
 mod device;
+#[cfg(feature = "swap")]
+mod dfu;
 mod leds;
 
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either4, select4};
+use embassy_futures::select::{Either, Either4, select, select4};
 use embassy_stm32::{Peri, bind_interrupts, peripherals, usb};
 use embassy_time::{Instant, Timer};
 use static_cell::StaticCell;
 use wire_weaver::api_id::{USB_STRING_MAX_CHARS, with_label};
 use wire_weaver::prelude::*;
 use wire_weaver::{CallContext, EventQueue, NoopRawMutex, WireWeaverAsyncApiBackend};
-use wire_weaver_usb_embassy::ww_device::LinkEvent;
+use wire_weaver_usb_embassy::ww_device::{DisconnectReason, LinkEvent};
 use wire_weaver_usb_embassy::{LinkConfig, UsbBuffers, UsbDevice, UsbServer, UsbTimings, usb_init};
 use ww_pin_diag::{Level, PinDiagError, PointState, TestPoint};
 use ww_si::Index;
@@ -38,7 +40,11 @@ pub enum Medium {
 type Context<'c, O> = wire_weaver::Context<'c, O, Medium>;
 
 /// Longest WireWeaver message the device accepts and can reply with (reported to the host)
+#[cfg(not(feature = "swap"))]
 const MAX_MESSAGE_LEN: usize = 1024;
+/// With room for a step of an update ([`crate::update::MESSAGE_LEN_MAX`])
+#[cfg(feature = "swap")]
+const MAX_MESSAGE_LEN: usize = crate::update::MESSAGE_LEN_MAX;
 
 /// Biggest item of a reliable stream: `device.log.frames`' `DefmtFrames` (512 B of frames and its length).
 const STREAM_BUF_LEN: usize = ww_log::MAX_FRAMES_LEN.get() as usize + 16;
@@ -66,6 +72,9 @@ pub struct ServerState {
     /// `clock`: the sync line's configuration (always `Off`) and whether `time_map` is subscribed; the shared clock
     /// itself is `crate::sync::SYNC`, read by the LED task too
     clock: clock::ClockState,
+    /// `device.boot` and `device.dfu`: the two slots and the update that arrives (src/update.rs)
+    #[cfg(feature = "swap")]
+    update: crate::update::Update,
 }
 
 /// The chip's unique id, read once
@@ -77,6 +86,7 @@ impl ServerState {
         settings: crate::settings::SettingsStore,
         pins: crate::pins::Pins,
         led_mode: crate::led::Mode,
+        #[cfg(feature = "swap")] update: crate::update::Update,
     ) -> Self {
         // the boot count in the high half: a session of this boot never takes a host's cursor of an earlier boot
         // for its own (the boot count restarts at a power-on, the log store is lost with it then)
@@ -97,6 +107,8 @@ impl ServerState {
             pins,
             leds: leds::LedsState::new(led_mode),
             clock: clock::ClockState::new(),
+            #[cfg(feature = "swap")]
+            update,
         }
     }
 
@@ -182,9 +194,9 @@ mod server_impl {
     wire_weaver::ww_codegen!(
         cannify_micro_api :: CannifyMicroApi for super::ServerState,
         server = true, no_alloc = true, use_async = true,
-        // handlers that await (flash writes, clock.steer's time_map point) are async, all others plain `fn`s: an
-        // `async fn` that never awaits still costs flash as a state of the dispatcher
-        handler_model = "device.label.*|device.settings.*|clock.steer=async, _=sync",
+        // handlers that await (flash writes, clock.steer's time_map point, events of an update) are async, all others
+        // plain `fn`s: an `async fn` that never awaits still costs flash as a state of the dispatcher
+        handler_model = "device.label.*|device.settings.*|clock.steer|device.dfu.stage.finish|device.dfu.bulk.plan=async, _=sync",
         method_model = "_=immediate",
         property_model = "_=get_set",
         introspect = "with_docs",
@@ -203,6 +215,8 @@ mod server_impl {
             "device.label.notes",
             "device.counters.watch",
         ],
+        // only the firmware with two slots receives an update while it runs (src/update.rs)
+        omit_if(not(feature = "swap")) = ["device.dfu.update"],
     );
 }
 
@@ -235,7 +249,10 @@ pub fn api_hash() -> &'static [u8] {
     }
 }
 
-/// This firmware's version, from its Cargo.toml.
+#[cfg(feature = "swap")]
+pub use dfu::plan_item_len_max;
+
+/// This firmware's version: the release's (build.rs).
 pub fn firmware_version() -> ww_version::Version<'static> {
     <ServerState as server_impl::CannifyMicroApiConsts>::DEVICE_FIRMWARE_FIRMWARE.version
 }
@@ -313,6 +330,8 @@ async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) {
 /// the defmt log into its store (src/log.rs) and sends what the log stream has to a USB host that opened it; writes
 /// the settings once they settle, also while no host is connected (a change made just before it left still reaches
 /// the flash). The log stays in its store while no USB host is connected, a host that comes back resumes it.
+///
+/// Before a reboot it closes the sessions of both links and serves nobody anymore (src/reboot.rs).
 #[embassy_executor::task]
 async fn server_task(
     mut usb: UsbServer<'static, UsbDriver, Medium>,
@@ -322,14 +341,20 @@ async fn server_task(
     let mut stream_buf = [0u8; STREAM_BUF_LEN];
     let mut next_pump = Instant::now() + crate::log::PUMP_PERIOD;
     loop {
-        match select4(
+        let work = select4(
             usb.wait(),
             can.server.wait(),
             Timer::at(next_pump),
             Timer::at(state.settings.due_at()),
-        )
-        .await
-        {
+        );
+        let Either::First(work) = select(work, crate::reboot::closing()).await else {
+            usb.disconnect(DisconnectReason::RequestByUser).await;
+            can.server.disconnect(DisconnectReason::RequestByUser).await;
+            crate::reboot::closed();
+            // a host that connects again now would lose its session to the reset
+            return;
+        };
+        match work {
             Either4::First(ready) => {
                 if let Some(event) = usb.handle(ready, &mut state).await {
                     info!("usb: {:?}", event);
@@ -358,9 +383,13 @@ async fn server_task(
             Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,
             Either4::Fourth(()) => state.settings.persist_if_due().await,
         }
-        // the watchdog of the CAN bootloader, fed by the loop that does the board's work
+        // the watchdog of the bootloader, fed by the loop that does the board's work
         #[cfg(feature = "bootloader")]
-        crate::boot::watch(usb.is_up());
+        crate::health::watch(usb.is_up());
+        #[cfg(feature = "swap")]
+        if crate::health::watch(usb.is_up()) {
+            state.update.confirm_once();
+        }
         crate::log::pump(&mut state.log_frames).await;
         if usb.is_up()
             && state

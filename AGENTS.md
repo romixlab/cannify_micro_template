@@ -6,7 +6,7 @@ changes under `[Unreleased]` until a release. [README.md](README.md) explains th
 
 ## Layout
 
-The repo is a Cargo workspace of host crates plus two standalone crates, `firmware/` and `bootloader/` (excluded from the
+The repo is a Cargo workspace of host crates plus three standalone crates, `firmware/`, `bootloader/` and `swap_bootloader/` (excluded from the
 workspace: they build for `thumbv6m-none-eabi`, each with its own `.cargo/config.toml` and `Cargo.lock`):
 
 - `cannify_micro_api/` — the API trait, shared by the firmware and the hosts (a workspace member and the firmware's
@@ -16,6 +16,9 @@ workspace: they build for `thumbv6m-none-eabi`, each with its own `.cargo/config
 - `bootloader/` — the CAN bootloader (its README); `cannify_micro_boot/` its tested start decision, `cannify_micro_boot_api/`
   its API; `cannify_micro_board/` — clock, CAN, node id and settings record, shared by both programs;
   `cannify_micro_image/` seals the firmware built with feature `bootloader` (`just app-image`).
+- `swap_bootloader/` — the bootloader for two slots (its README), without a link: the firmware built with feature `swap`
+  receives the update (`firmware/src/update.rs`; `just swap-image`). Layout and start decision:
+  `cannify_micro_boot/src/swap.rs`.
 - `cannify_micro_client/` — the library: the generated WireWeaver client (`CannifyClient`) and the typed `Cannify` on
   top with one `Error`. Everything that talks to the board lives here; the CLI and the Python module only parse and
   print.
@@ -41,6 +44,7 @@ just test          # host tests
 just lint          # fmt check, clippy (host and firmware), release firmware build
 just run           # dev firmware with its defmt log
 just bootloader      # release build of the bootloader, at most 62 KB
+just swap-bootloader # release build of the swap bootloader, at most 16 KB
 just test-bootloader # its assembly routines on an emulated Cortex-M0 (qemu-system-arm)
 just flash         # release firmware through the probe
 just install       # cannify on this PC

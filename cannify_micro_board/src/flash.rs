@@ -1,7 +1,11 @@
-//! The flash: only the application's slot and the progress record can be erased and written.
+//! The flash: each program erases and writes only the ranges that are its own ([`Writable`]).
 //!
-//! embassy-stm32's driver is not used. On the STM32G0B1 it waits for BSY1 only, and most of the slot is in bank 2,
-//! which BSY2 stands for. RM0444 (3.7.5) says a write of FLASH_CR while CFGBSY is set causes a HardFault.
+//! embassy-stm32's driver is not used. On the STM32G0B1 it waits for BSY1 only, and BSY2 stands for bank 2. RM0444
+//! (3.7.5) says a write of FLASH_CR while CFGBSY is set causes a HardFault.
+
+use core::cell::RefCell;
+use core::marker::PhantomData;
+use core::ops::Range;
 
 use embassy_stm32::pac::FLASH;
 use embassy_stm32::{Peri, peripherals};
@@ -9,9 +13,14 @@ use embedded_storage::nor_flash::{
     ErrorType, NorFlash, NorFlashError, NorFlashErrorKind, ReadNorFlash,
 };
 
-use crate::layout::{FLASH_LEN, FLASH_START, PAGE_LEN, WRITABLE_END, WRITABLE_START};
 use crate::watchdog;
 
+/// Where the flash is mapped.
+pub const FLASH_START: u32 = 0x0800_0000;
+/// Bytes of flash.
+pub const FLASH_LEN: u32 = 512 * 1024;
+/// An erase page.
+pub const PAGE_LEN: u32 = 2048;
 /// What is programmed at once.
 const DOUBLE_WORD_LEN: usize = 8;
 /// Pages of a flash bank.
@@ -23,20 +32,28 @@ const DONE_FLAG: u32 = 0x1;
 /// The keys that open FLASH_CR (RM0444 "Unlocking the flash memory").
 const KEYS: [u32; 2] = [0x4567_0123, 0xCDEF_89AB];
 
-/// The whole flash of the chip, offsets from its start.
-pub(crate) struct ChipFlash {
+/// The parts of the flash that a program may change.
+pub trait Writable {
+    /// Offsets from the start of the flash. An erase or a write has to lie in one of them.
+    const RANGES: &'static [Range<u32>];
+}
+
+/// The whole flash of the chip, offsets from its start, writable where `W` says so.
+pub struct ChipFlash<W> {
     _peripheral: Peri<'static, peripherals::FLASH>,
+    _writable: PhantomData<W>,
 }
 
 /// Why a flash operation failed.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum FlashError {
-    /// An erase or a write outside the slot and the progress record, or a read outside the flash.
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum FlashError {
+    /// An erase or a write outside the writable ranges, or a read outside the flash.
     OutOfBounds,
     /// Not on a page or a double word.
     NotAligned,
     /// The controller reported these flags of FLASH_SR.
-    Controller(#[expect(dead_code, reason = "for a debugger")] u32),
+    Controller(u32),
 }
 
 impl NorFlashError for FlashError {
@@ -49,11 +66,12 @@ impl NorFlashError for FlashError {
     }
 }
 
-impl ChipFlash {
+impl<W: Writable> ChipFlash<W> {
     /// Takes the flash.
-    pub(crate) fn new(peripheral: Peri<'static, peripherals::FLASH>) -> Self {
+    pub fn new(peripheral: Peri<'static, peripherals::FLASH>) -> Self {
         Self {
             _peripheral: peripheral,
+            _writable: PhantomData,
         }
     }
 }
@@ -97,8 +115,8 @@ impl Unlocked {
         clear_flags();
         FLASH.cr().modify(|w| w.set_pg(true));
         cortex_m::interrupt::free(|_| {
-            // SAFETY: `at` is a double word of the slot or of the progress record (`NorFlash::write` checks it),
-            // where no code and no data of this program lies
+            // SAFETY: `at` is a double word of a writable range (`NorFlash::write` checks it), where no code and no
+            // data of this program lies
             unsafe {
                 at.write_volatile(u32::from_le_bytes([a, b, c, d]));
                 at.add(1).write_volatile(u32::from_le_bytes([e, f, g, h]));
@@ -138,19 +156,20 @@ fn outcome() -> Result<(), FlashError> {
     }
 }
 
-/// Whether this program may change `from..to`.
-fn check_writable(from: u32, to: u32) -> Result<(), FlashError> {
-    if from > to || from < WRITABLE_START || to > WRITABLE_END {
+/// Whether the program may change `from..to`.
+fn check_writable<W: Writable>(from: u32, to: u32) -> Result<(), FlashError> {
+    let is_inside = |range: &Range<u32>| from >= range.start && to <= range.end;
+    if from > to || !W::RANGES.iter().any(is_inside) {
         return Err(FlashError::OutOfBounds);
     }
     Ok(())
 }
 
-impl ErrorType for ChipFlash {
+impl<W> ErrorType for ChipFlash<W> {
     type Error = FlashError;
 }
 
-impl ReadNorFlash for ChipFlash {
+impl<W: Writable> ReadNorFlash for ChipFlash<W> {
     const READ_SIZE: usize = 1;
 
     fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), FlashError> {
@@ -170,12 +189,12 @@ impl ReadNorFlash for ChipFlash {
     }
 }
 
-impl NorFlash for ChipFlash {
+impl<W: Writable> NorFlash for ChipFlash<W> {
     const WRITE_SIZE: usize = DOUBLE_WORD_LEN;
     const ERASE_SIZE: usize = PAGE_LEN as usize;
 
     fn erase(&mut self, from: u32, to: u32) -> Result<(), FlashError> {
-        check_writable(from, to)?;
+        check_writable::<W>(from, to)?;
         if !from.is_multiple_of(PAGE_LEN) || !to.is_multiple_of(PAGE_LEN) {
             return Err(FlashError::NotAligned);
         }
@@ -189,7 +208,7 @@ impl NorFlash for ChipFlash {
 
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), FlashError> {
         let end = u64::from(offset) + bytes.len() as u64;
-        check_writable(offset, u32::try_from(end).unwrap_or(u32::MAX))?;
+        check_writable::<W>(offset, u32::try_from(end).unwrap_or(u32::MAX))?;
         let (double_words, rest) = bytes.as_chunks::<DOUBLE_WORD_LEN>();
         if !offset.is_multiple_of(DOUBLE_WORD_LEN as u32) || !rest.is_empty() {
             return Err(FlashError::NotAligned);
@@ -204,7 +223,7 @@ impl NorFlash for ChipFlash {
 
 /// A flash that feeds the watchdog at every access: a check of the whole slot takes seconds, and each of its loops
 /// ends with the slot.
-pub(crate) struct Watched<F>(pub(crate) F);
+pub struct Watched<F>(pub F);
 
 impl<F: ErrorType> ErrorType for Watched<F> {
     type Error = F::Error;
@@ -235,5 +254,50 @@ impl<F: NorFlash> NorFlash for Watched<F> {
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), F::Error> {
         watchdog::feed();
         self.0.write(offset, bytes)
+    }
+}
+
+/// A flash that several owners use in turn: each call borrows it for its own time.
+pub struct Shared<F: 'static>(&'static RefCell<F>);
+
+impl<F> Shared<F> {
+    /// One more handle on `flash`.
+    pub fn new(flash: &'static RefCell<F>) -> Self {
+        Self(flash)
+    }
+}
+
+impl<F> Clone for Shared<F> {
+    fn clone(&self) -> Self {
+        Self(self.0)
+    }
+}
+
+impl<F: ErrorType> ErrorType for Shared<F> {
+    type Error = F::Error;
+}
+
+impl<F: ReadNorFlash> ReadNorFlash for Shared<F> {
+    const READ_SIZE: usize = F::READ_SIZE;
+
+    fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), F::Error> {
+        self.0.borrow_mut().read(offset, bytes)
+    }
+
+    fn capacity(&self) -> usize {
+        self.0.borrow().capacity()
+    }
+}
+
+impl<F: NorFlash> NorFlash for Shared<F> {
+    const WRITE_SIZE: usize = F::WRITE_SIZE;
+    const ERASE_SIZE: usize = F::ERASE_SIZE;
+
+    fn erase(&mut self, from: u32, to: u32) -> Result<(), F::Error> {
+        self.0.borrow_mut().erase(from, to)
+    }
+
+    fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), F::Error> {
+        self.0.borrow_mut().write(offset, bytes)
     }
 }

@@ -6,16 +6,16 @@
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 
-use cannify_micro_board::clock;
-use cannify_micro_boot::BootWord;
+use cannify_micro_boot::{BootWord, ROM_BOOTLOADER};
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
 
-use crate::layout::APP_START;
-use crate::watchdog;
+use crate::{clock, watchdog};
 
 /// The order to start the application, and its complement. RAM is random after a power-on.
 const ORDER: [u32; 2] = [0xB129_A60D, !0xB129_A60D];
+/// The order to start the STM32 ROM bootloader, and its complement.
+const ROM_ORDER: [u32; 2] = [0xB129_A307, !0xB129_A307];
 /// The backup register of the boot word, as `bedrock_rom_boot` has it for the STM32G0.
 const BOOT_WORD_REGISTER: usize = 4;
 
@@ -43,8 +43,13 @@ impl Retained {
 #[unsafe(link_section = ".uninit.start_order")]
 static START_ORDER: Retained = Retained(UnsafeCell::new(MaybeUninit::uninit()));
 
-/// Starts the application when the last run of the bootloader ordered it; returns otherwise. Call it first in main.
-pub(crate) fn run_ordered_application() {
+/// Starts the application at `app_start` when the last run of the bootloader ordered it; returns otherwise. Call it
+/// first in main.
+///
+/// # Safety
+///
+/// `app_start` is the vector table of the program that the bootloader verified before [`order_application`].
+pub unsafe fn run_ordered_application(app_start: u32) {
     let found = START_ORDER.read();
     START_ORDER.write([0; 2]);
     // only a reset by software leaves the order as it was written
@@ -52,34 +57,56 @@ pub(crate) fn run_ordered_application() {
         return;
     }
     watchdog::start();
-    // SAFETY: the bootloader verified the whole slot and its vectors before it gave the order. No interrupt is on, and
-    // no peripheral but the watchdog is set up.
+    // SAFETY: the caller vouches for the vector table. No interrupt is on, and no peripheral but the watchdog is set up.
     unsafe {
-        (*SCB::PTR).vtor.write(APP_START);
+        (*SCB::PTR).vtor.write(app_start);
         cortex_m::asm::dsb();
-        cortex_m::asm::bootload(APP_START as *const u32)
+        cortex_m::asm::bootload(app_start as *const u32)
     }
 }
 
+/// Starts the STM32 ROM bootloader when the last run ordered it; returns otherwise. Call it before
+/// [`run_ordered_application`], which drops every order.
+pub fn run_ordered_rom() {
+    if START_ORDER.read() != ROM_ORDER || !RCC.csr().read().sftrstf() {
+        return;
+    }
+    START_ORDER.write([0; 2]);
+    let rom = ROM_BOOTLOADER;
+    // SAFETY: the vector table of the ROM, which sets up the rest. The chip is as after a reset: no clock, peripheral,
+    // interrupt or watchdog was set up in this run.
+    unsafe {
+        (*SCB::PTR).vtor.write(rom);
+        cortex_m::asm::dsb();
+        cortex_m::asm::bootload(rom as *const u32)
+    }
+}
+
+/// Resets into the STM32 ROM bootloader, which installs firmware over USB.
+pub fn order_rom() -> ! {
+    START_ORDER.write(ROM_ORDER);
+    reset()
+}
+
 /// Resets into the application. The slot has to be verified, and the boot word written.
-pub(crate) fn order_application() -> ! {
+pub fn order_application() -> ! {
     START_ORDER.write(ORDER);
     reset()
 }
 
 /// Resets the chip.
-pub(crate) fn reset() -> ! {
+pub fn reset() -> ! {
     SCB::sys_reset()
 }
 
 /// The boot word. Read it before embassy's init, which can clear the backup registers with the clock of the RTC.
-pub(crate) fn read_word() -> BootWord {
+pub fn read_word() -> BootWord {
     clock::enable_backup_registers();
     BootWord::from_word(TAMP.bkpr(BOOT_WORD_REGISTER).read().bkp())
 }
 
 /// Writes the boot word.
-pub(crate) fn write_word(word: BootWord) {
+pub fn write_word(word: BootWord) {
     clock::enable_backup_registers();
     TAMP.bkpr(BOOT_WORD_REGISTER)
         .write(|w| w.set_bkp(word.word()));

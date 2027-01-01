@@ -7,6 +7,7 @@ use cannify_micro_api::CanBitRate;
 use cannify_micro_board::can::{self, CanPins, LEVELS, SOURCES, assembly_len};
 use cannify_micro_board::chorus::{Program, bits_per_second, can_id, kept_id, node_config};
 use cannify_micro_board::settings::{self, BusSettings};
+use cannify_micro_board::start;
 use canzone::NominalBitTiming;
 use canzone::config::TimestampSource;
 use embassy_time::Instant;
@@ -118,7 +119,7 @@ impl CanBus {
         let filters = can::filters_of(address.node.and_then(can_id), []);
         let Ok(controller) = can::start(pins, timing, &filters, TimestampSource::None) else {
             // the controller did not start: try again from a reset, off the bus nobody reaches this program
-            crate::start::reset()
+            start::reset()
         };
         let controller: &'static McanCan =
             CAN.init(McanCan::new(controller, TxFormat::Classic, RX_QUEUE.take()));
@@ -188,7 +189,7 @@ impl CanBus {
             let reconfigured = can::reconfigure_blocking(self.controller, self.timing, &filters);
             if reconfigured.is_err() {
                 // off the bus nobody reaches this program, and a reset sets the controller up from the start
-                crate::start::reset();
+                start::reset();
             }
         }
         is_named

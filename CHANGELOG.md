@@ -5,6 +5,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Swap bootloader in `swap_bootloader/`: two slots, an image on trial, the old one back unless it confirms (FW-105).
+- Feature `swap`: the running firmware receives its update over CAN or USB; `just swap-image`, `just flash-all-swap` (FW-106).
+- API 0.3.7: `device.dfu` serves `inventory`, `stage` and `bulk` in a firmware with two slots (API-86).
+
+### Changed
+
+- The firmware closes its USB and CAN sessions before a requested reboot, so the host reconnects at once (FW-104).
+
+### Fixed
+
+- A settings write waits until flash bank 2 has finished, not only bank 1 (FW-103).
+- The firmware and its images carry the version of the release; all of them said 0.1.0 (FW-104, FW-106).
+
 ## [0.5.10] - 2027-01-01
 
 ### Added

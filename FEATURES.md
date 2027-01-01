@@ -24,6 +24,8 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | FW-102 | The board on the CAN bus's shared time (WireWeaver CBUS-5, CBUS-20): TIM3 stamps the start of each frame, the board follows the bus's time leader or is the leader while its clock is the best | ✅ | `firmware/src/can.rs`, `src/chorus.rs`; run with a B135B both ways: 3 µs error (23 Dec 2026) |
 | FW-103 | CAN bootloader (64 KB, 2 KB of them kept free by the linker script): a node on the bus that hosts find and name; serves `ww_dfu` through chunky, in place and unsigned; starts only a verified application, stays on request, after three unhealthy starts or when a host calls within 300 ms | 🧪 | `bootloader/`, start decision in `cannify_micro_boot/`; its assembly routines run under QEMU (`just test-bootloader`); not run on a board |
 | FW-104 | The firmware behind the CAN bootloader (cargo feature `bootloader`, off by default): linked at 0x08010000 with code in flash bank 1, feeds the watchdog, healthy once CAN or USB answers, `reboot(Updater)` to the CAN bootloader over CAN and to the STM32 ROM bootloader over USB, `device.dfu.node` with the sealed image's version; `just app-image` seals it, `just flash-all` puts both on a board | 🧪 | `firmware/memory-bootloader.x`, `src/boot_behind.rs`, rules in `cannify_micro_boot/src/app.rs`, `cannify_micro_image/`; not run on a board |
+| FW-105 | Swap bootloader (16 KB, no link of its own) for two slots of 234 KB: embassy-boot through `chunky_swap` swaps page by page, runs a new image on trial, brings the old one back unless it confirms, keeps a version floor; a confirmed image that never gets healthy in three starts leads to the STM32 ROM bootloader | 🧪 | `swap_bootloader/`, decision in `cannify_micro_boot/src/swap.rs`; not run on a board |
+| FW-106 | The firmware for two slots (cargo feature `swap`, off by default): receives an update over CAN or USB while it runs, and confirms it once it is healthy; `just swap-image` seals it, `just flash-all-swap` puts both on a board | 🧪 | `firmware/src/update.rs`, `src/ww/dfu.rs`, `src/boot_swap.rs`, `src/health.rs`, `memory-swap.x`; not run on a board |
 
 ## API: `cannify_micro_api`
 
@@ -36,6 +38,7 @@ progress, 📋 planned, 🐛 bug. Update this file in the same commit as the cod
 | API-5 | `device.settings.can_node_id` and `can_bit_rate` (`CanBitRate`: 125 kbit/s to 1 Mbit/s), taken at the next boot | ✅ | since wire w1.1 |
 | API-6 | The bus API `cannify_micro_bus_api::CannifyMicroBus`: the role `leds` (`ww_indication::Indication`) and the group `lamps` of up to 8 boards | ✅ | its own crate and snapshots |
 | API-84 | `device.settings.can_id_policy` (`CanIdPolicy`: by origin, fixed, movable), taken at the next boot | 🧪 | since wire w1.2 |
+| API-86 | `device.dfu.inventory`, `stage` and `bulk` (`ww_dfu`): the update served by the application, only with two slots | 🧪 | optional group `update`, since wire w1.3 |
 | API-85 | `cannify_micro_boot_api`: the bootloader's API root, `ww_dfu`'s `UpdateNode`, `BootControl`, `Inventory`, `Stage` and `StageBulk` | 🧪 | |
 
 ## HOST: client library and command line

@@ -67,6 +67,10 @@ unsafe extern "C" {
     static __settings_end: u8;
 }
 
+/// The `SETTINGS` region of every layout, as offsets from the start of the flash: what a program that writes the
+/// settings names as writable.
+pub const FLASH_RANGE: Range<u32> = 0x7_E000..0x8_0000;
+
 /// The `SETTINGS` region, as offsets from the start of the flash.
 pub fn range() -> Range<u32> {
     (&raw const __settings_start) as u32..(&raw const __settings_end) as u32
@@ -76,8 +80,9 @@ pub fn range() -> Range<u32> {
 ///
 /// # Panics
 ///
-/// When `SETTINGS` in memory.x is not page aligned, or shorter than 2 pages.
+/// When `SETTINGS` in memory.x is not [`FLASH_RANGE`], not page aligned, or shorter than 2 pages.
 pub fn store<F: NorFlash>(flash: F) -> SettingsFlash<F> {
+    assert!(range() == FLASH_RANGE, "SETTINGS in memory.x moved");
     // SAFETY: the offsets of `flash` start at FLASH_BASE, where the flash is mapped
     let flash = unsafe { EccSafeFlash::new(flash, FLASH_BASE as u32) };
     let Ok(store) = Store::new(flash, range()) else {

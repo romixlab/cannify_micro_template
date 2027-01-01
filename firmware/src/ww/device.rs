@@ -10,7 +10,9 @@ use wire_weaver::prelude::*;
 use ww_board_info::{BoardSummary, RevisionSource};
 use ww_counters::{BufferInfo, CounterBuffer, CountersInfo, Index, Word, read_words, reset_words};
 use ww_device::ww_link::can::CanNodeId;
-use ww_dfu::{BootState, BootTarget, Error as DfuError, NodeInfo};
+#[cfg(not(feature = "swap"))]
+use ww_dfu::{BootState, NodeInfo};
+use ww_dfu::{BootTarget, Error as DfuError};
 use ww_error::CommonError;
 use ww_firmware_info::{BUILD_ID_MAX_LEN, FirmwareSummary, ResetRecord};
 use ww_log::DefmtInfo;
@@ -286,7 +288,8 @@ impl ServerState {
 }
 
 // ww_dfu::BootControl at device.boot and ww_dfu::UpdateNode at device.dfu.node: the firmware in place, updated by
-// the STM32 ROM bootloader (src/boot.rs), or by the CAN bootloader (src/boot_behind.rs).
+// the STM32 ROM bootloader (src/boot.rs), or by the CAN bootloader (src/boot_behind.rs). With two slots: ww/dfu.rs.
+#[cfg(not(feature = "swap"))]
 impl ServerState {
     pub(super) fn device_boot_boot_state(
         &mut self,
@@ -309,7 +312,20 @@ impl ServerState {
         Ready(bedrock_rom_boot::dfu::revert().map_err(Error::Api))
     }
 
-    /// The reply goes out first: the reset follows `bedrock_rom_boot::REPLY_MS` later (src/boot.rs).
+    pub(super) fn device_dfu_node_node(
+        &mut self,
+        _cx: &mut Context<'_, impl EventOut>,
+    ) -> RpcResult<NodeInfo<'_>> {
+        #[cfg(not(feature = "bootloader"))]
+        let node = bedrock_rom_boot::dfu::node(PRODUCT, bedrock_rom_boot::fell_back());
+        #[cfg(feature = "bootloader")]
+        let node = crate::boot::node(PRODUCT);
+        Ready(node)
+    }
+}
+
+impl ServerState {
+    /// The reply goes out first, then every session is closed and the chip resets (src/reboot.rs).
     ///
     /// Behind the CAN bootloader, `Updater` asked over CAN is that bootloader and asked over USB the STM32 ROM
     /// bootloader (src/boot_behind.rs). A flash through the ROM bootloader at 0x08000000 replaces the CAN bootloader.
@@ -320,21 +336,10 @@ impl ServerState {
     ) -> RpcResult<Result<(), Error<'_, DfuError>>> {
         defmt::info!("reboot into {}", into);
         #[cfg(not(feature = "bootloader"))]
-        bedrock_rom_boot::request_reboot(bedrock_rom_boot::dfu::reboot_target(into));
+        crate::reboot::request(bedrock_rom_boot::dfu::reboot_target(into));
         #[cfg(feature = "bootloader")]
         crate::boot::request(_cx.medium(), into);
         Ready(Ok(()))
-    }
-
-    pub(super) fn device_dfu_node_node(
-        &mut self,
-        _cx: &mut Context<'_, impl EventOut>,
-    ) -> RpcResult<NodeInfo<'_>> {
-        #[cfg(not(feature = "bootloader"))]
-        let node = bedrock_rom_boot::dfu::node(PRODUCT, bedrock_rom_boot::fell_back());
-        #[cfg(feature = "bootloader")]
-        let node = crate::boot::node(PRODUCT);
-        Ready(node)
     }
 }
 

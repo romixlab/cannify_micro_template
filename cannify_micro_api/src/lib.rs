@@ -55,19 +55,32 @@ pub trait Device {
     /// Settings kept in flash
     ww_impl!(settings: Settings);
     /// Boot state, confirm, revert, reboot: `reboot(Updater)` goes to the STM32 ROM bootloader. The state is always
-    /// `Confirmed`, there is no image to revert to.
+    /// `Confirmed` and there is no image to revert to, except in a firmware with two slots (`Profile::AB`).
     ww_impl!(boot: ww_dfu::BootControl);
-    /// The update node: the firmware in place, written by the ROM bootloader (`Profile::InPlace`, `device.boot` only)
+    /// The update node: the firmware in place, written by a bootloader (`Profile::InPlace`, `device.boot` only), or
+    /// two slots, and the firmware receives its update while it runs (`Profile::AB`)
     ww_impl!(dfu: Dfu);
 }
 
-/// Firmware update over the API (`ww_dfu`): here only who the node is. Updates go through the STM32 ROM bootloader
-/// (`device.boot.reboot(Updater)`, then `ww dfu stm32 flash`, USB DFU on PA11/PA12, the board's own USB-C J3), or
-/// through the debug probe.
+/// Firmware update over the API (`ww_dfu`). A firmware with one slot only tells who the node is: its updates go through
+/// the STM32 ROM bootloader (`device.boot.reboot(Updater)`, then `ww dfu stm32 flash`, USB DFU on PA11/PA12, the
+/// board's own USB-C J3), or through the debug probe. One with two slots serves the group `update` as well.
 #[ww_trait]
 pub trait Dfu {
     /// Who this node is: product, profile, boot state, last result
     ww_impl!(node: ww_dfu::UpdateNode);
+    /// The chunks in both slots, which a host compares with the new image
+    #[since = "w1.3"]
+    #[optional(update)]
+    ww_impl!(inventory: ww_dfu::Inventory);
+    /// The update into the slot that does not run, one step for each call
+    #[since = "w1.3"]
+    #[optional(update)]
+    ww_impl!(stage: ww_dfu::Stage);
+    /// The same update as one stream
+    #[since = "w1.3"]
+    #[optional(update)]
+    ww_impl!(bulk: ww_dfu::StageBulk);
 }
 
 /// Settings kept in flash across power cycles. A write is in flash before the call answers. The label is

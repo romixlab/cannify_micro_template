@@ -15,21 +15,37 @@
 //! Code running from bank 1 keeps running while bank 2 erases; code placed in bank 2 (an image above half the
 //! flash) stalls like on a single-bank part.
 
+use cannify_micro_board::flash::FlashError as ChipError;
+#[cfg(not(feature = "swap"))]
+use cannify_micro_board::flash::{ChipFlash, Writable};
 use cannify_micro_board::settings::{self, BoardSettings, DeviceSettings};
 use defmt::{error, info};
-use embassy_stm32::Peri;
-use embassy_stm32::flash::{Blocking, Flash};
-use embassy_stm32::peripherals::FLASH;
 use embassy_time::Instant;
 use ww_settings::Persisted;
 
-type FlashError = ww_ecc_flash::Error<embassy_stm32::flash::Error>;
+/// The flash, with nothing but the settings writable
+#[cfg(not(feature = "swap"))]
+type Flash = ChipFlash<SettingsOnly>;
+/// The flash, shared with the slots of the update (src/update.rs)
+#[cfg(feature = "swap")]
+type Flash = crate::update::SharedFlash;
+
+/// What this firmware may erase and write
+#[cfg(not(feature = "swap"))]
+pub struct SettingsOnly;
+
+#[cfg(not(feature = "swap"))]
+impl Writable for SettingsOnly {
+    const RANGES: &'static [core::ops::Range<u32>] = &[settings::FLASH_RANGE];
+}
+
+type FlashError = ww_ecc_flash::Error<ChipError>;
 /// What can go wrong when writing the settings
 pub type Error = ww_settings::Error<FlashError>;
 
 /// [DeviceSettings] in RAM, and the flash store they are written to.
 pub struct SettingsStore {
-    store: settings::SettingsFlash<Flash<'static, Blocking>>,
+    store: settings::SettingsFlash<Flash>,
     settings: BoardSettings,
     /// After a failed write: no new try before this
     retry_at: Instant,
@@ -40,9 +56,9 @@ const RETRY_MS: u64 = 10_000;
 
 impl SettingsStore {
     /// Reads the settings from flash; any field not stored is at its default. Never writes the flash.
-    pub async fn load(flash: Peri<'static, FLASH>) -> Self {
+    pub async fn load(flash: Flash) -> Self {
         let mut this = SettingsStore {
-            store: settings::store(Flash::new_blocking(flash)),
+            store: settings::store(flash),
             settings: settings::defaults(),
             retry_at: Instant::MIN,
         };

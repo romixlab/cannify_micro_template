@@ -190,7 +190,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cannify_micro_api"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "defmt",
  "wire_weaver_evolution",
@@ -357,7 +357,7 @@ dependencies = [
 [[package]]
 name = "chunky"
 version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#75dfed4b393724045d15844f8cebe160462f2f90"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
 dependencies = [
  "chunky_format",
  "ed25519-dalek",
@@ -368,7 +368,7 @@ dependencies = [
 [[package]]
 name = "chunky_format"
 version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#75dfed4b393724045d15844f8cebe160462f2f90"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
 dependencies = [
  "shrink_wrap",
 ]
@@ -376,7 +376,7 @@ dependencies = [
 [[package]]
 name = "chunky_server"
 version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#75dfed4b393724045d15844f8cebe160462f2f90"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
 dependencies = [
  "chunky",
  "chunky_format",

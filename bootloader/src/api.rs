@@ -3,6 +3,7 @@
 //! The handlers are not async and the flash is written in them: a host has one step in flight, and the others wait in
 //! the receive queue.
 
+use cannify_micro_board::flash::{ChipFlash, Watched};
 use chunky::Part;
 use chunky::in_place::InPlaceUpdater;
 use chunky_ww::ChunkyNode;
@@ -18,14 +19,15 @@ use ww_si::units::{Block, Byte, Chunk, Step};
 use ww_si::{Bytes, Count, Index};
 use ww_stream::sink::SinkCredit;
 
+use crate::layout::SlotAndRecord;
+
 /// A partition of the flash `F`.
 pub(crate) type Partition<F> = Part<'static, F>;
 /// chunky's node on one slot, which it only reads as the active one.
 pub(crate) type UpdateNode<F> =
     ChunkyNode<'static, Partition<F>, Partition<F>, InPlaceUpdater<Partition<F>>>;
 /// The flash of this program.
-pub(crate) type Flash =
-    crate::flash::Watched<ww_ecc_flash::EccStrictFlash<crate::flash::ChipFlash>>;
+pub(crate) type Flash = Watched<ww_ecc_flash::EccStrictFlash<ChipFlash<SlotAndRecord>>>;
 
 /// What a host asked for that ends this run of the bootloader.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
