@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
 - Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
 - `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
 
+### Changed
+
+- The firmware closes its USB and CAN sessions before a requested reboot, so the host reconnects at once (FW-104).
+
 ## [0.5.9] - 2027-01-01
 
 ### Changed

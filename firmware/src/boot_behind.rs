@@ -71,13 +71,7 @@ pub fn log(_early: &Early) {
 
 /// After embassy's init: the reboot task.
 pub fn after_init(spawner: Spawner, _early: &Early) {
-    spawner.spawn(unwrap!(reboot_task()));
-}
-
-/// Resets when `device.boot.reboot` asked for it, once its reply has left.
-#[embassy_executor::task]
-async fn reboot_task() {
-    bedrock_rom_boot::reboot_when_asked().await
+    spawner.spawn(unwrap!(crate::reboot::reboot_task()));
 }
 
 /// Call it from every turn of the server task, at least every few seconds: feeds the watchdog, and marks the boot
@@ -110,7 +104,7 @@ fn feed_watchdog() {
         .write(|w| w.set_key(pac::iwdg::vals::Key::RESET));
 }
 
-/// `device.boot.reboot`, asked over the link `medium`. The reset follows `bedrock_rom_boot::REPLY_MS` later.
+/// `device.boot.reboot`, asked over the link `medium`. The reset follows its reply (src/reboot.rs).
 pub fn request(medium: crate::ww::Medium, into: BootTarget) {
     let link = match medium {
         crate::ww::Medium::Usb => Link::Usb,
@@ -130,7 +124,7 @@ pub fn request(medium: crate::ww::Medium, into: BootTarget) {
             Reboot::App
         }
     };
-    bedrock_rom_boot::request_reboot(into);
+    crate::reboot::request(into);
 }
 
 /// `device.dfu.node`: this program as the application of a one-slot board, with the version of its sealed image.

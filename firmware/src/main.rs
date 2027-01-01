@@ -10,6 +10,7 @@ mod last_reset;
 mod led;
 mod log;
 mod pins;
+mod reboot;
 mod settings;
 mod sync;
 mod ww;

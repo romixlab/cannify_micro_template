@@ -14,14 +14,14 @@ mod leds;
 use cnt::cnt;
 use defmt::{info, unwrap, warn};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either4, select4};
+use embassy_futures::select::{Either, Either4, select, select4};
 use embassy_stm32::{Peri, bind_interrupts, peripherals, usb};
 use embassy_time::{Instant, Timer};
 use static_cell::StaticCell;
 use wire_weaver::api_id::{USB_STRING_MAX_CHARS, with_label};
 use wire_weaver::prelude::*;
 use wire_weaver::{CallContext, EventQueue, NoopRawMutex, WireWeaverAsyncApiBackend};
-use wire_weaver_usb_embassy::ww_device::LinkEvent;
+use wire_weaver_usb_embassy::ww_device::{DisconnectReason, LinkEvent};
 use wire_weaver_usb_embassy::{LinkConfig, UsbBuffers, UsbDevice, UsbServer, UsbTimings, usb_init};
 use ww_pin_diag::{Level, PinDiagError, PointState, TestPoint};
 use ww_si::Index;
@@ -313,6 +313,8 @@ async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) {
 /// the defmt log into its store (src/log.rs) and sends what the log stream has to a USB host that opened it; writes
 /// the settings once they settle, also while no host is connected (a change made just before it left still reaches
 /// the flash). The log stays in its store while no USB host is connected, a host that comes back resumes it.
+///
+/// Before a reboot it closes the sessions of both links and serves nobody anymore (src/reboot.rs).
 #[embassy_executor::task]
 async fn server_task(
     mut usb: UsbServer<'static, UsbDriver, Medium>,
@@ -322,14 +324,20 @@ async fn server_task(
     let mut stream_buf = [0u8; STREAM_BUF_LEN];
     let mut next_pump = Instant::now() + crate::log::PUMP_PERIOD;
     loop {
-        match select4(
+        let work = select4(
             usb.wait(),
             can.server.wait(),
             Timer::at(next_pump),
             Timer::at(state.settings.due_at()),
-        )
-        .await
-        {
+        );
+        let Either::First(work) = select(work, crate::reboot::closing()).await else {
+            usb.disconnect(DisconnectReason::RequestByUser).await;
+            can.server.disconnect(DisconnectReason::RequestByUser).await;
+            crate::reboot::closed();
+            // a host that connects again now would lose its session to the reset
+            return;
+        };
+        match work {
             Either4::First(ready) => {
                 if let Some(event) = usb.handle(ready, &mut state).await {
                     info!("usb: {:?}", event);

@@ -309,7 +309,7 @@ impl ServerState {
         Ready(bedrock_rom_boot::dfu::revert().map_err(Error::Api))
     }
 
-    /// The reply goes out first: the reset follows `bedrock_rom_boot::REPLY_MS` later (src/boot.rs).
+    /// The reply goes out first, then every session is closed and the chip resets (src/reboot.rs).
     ///
     /// Behind the CAN bootloader, `Updater` asked over CAN is that bootloader and asked over USB the STM32 ROM
     /// bootloader (src/boot_behind.rs). A flash through the ROM bootloader at 0x08000000 replaces the CAN bootloader.
@@ -320,7 +320,7 @@ impl ServerState {
     ) -> RpcResult<Result<(), Error<'_, DfuError>>> {
         defmt::info!("reboot into {}", into);
         #[cfg(not(feature = "bootloader"))]
-        bedrock_rom_boot::request_reboot(bedrock_rom_boot::dfu::reboot_target(into));
+        crate::reboot::request(bedrock_rom_boot::dfu::reboot_target(into));
         #[cfg(feature = "bootloader")]
         crate::boot::request(_cx.medium(), into);
         Ready(Ok(()))

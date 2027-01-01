@@ -56,14 +56,8 @@ pub fn after_init(spawner: Spawner, early: &Early) {
         error!("boot: boot loop, resetting into the ROM bootloader");
         bedrock_rom_boot::rescue();
     }
-    spawner.spawn(unwrap!(reboot_task()));
+    spawner.spawn(unwrap!(crate::reboot::reboot_task()));
     spawner.spawn(unwrap!(healthy_task()));
-}
-
-/// Resets when `device.boot.reboot` asked for it, once its reply has left.
-#[embassy_executor::task]
-async fn reboot_task() {
-    bedrock_rom_boot::reboot_when_asked().await
 }
 
 /// Marks the boot healthy after [HEALTHY_AFTER].
