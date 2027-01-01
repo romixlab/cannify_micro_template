@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.10] - 2027-01-01
+
 ### Added
 
 - CAN bootloader in `bootloader/`: verifies the application at every start and installs unsigned firmware over the bus (FW-103).
