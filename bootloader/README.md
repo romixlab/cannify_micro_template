@@ -18,8 +18,8 @@ settings, or the option bytes.
 3. It listens on the bus for 300 ms for a host that wants the board to stay.
 4. It starts the application.
 
-The start of the application is delayed by the check and the 300 ms. The check is estimated at one to two seconds for
-a slot of 438 KB. This time has not been measured on a board yet.
+The start of the application is delayed by the check and the 300 ms. From a reset until the application answers on USB
+it takes 2.3 s, measured on one board with a slot of 438 KB.
 
 The board stays in the bootloader in these cases:
 

@@ -233,8 +233,8 @@ The [bootloader](bootloader/README.md) installs firmware over the CAN bus, for a
 cable or a debug probe. It takes the first 64 KB of the flash, checks the application at every start, and stays on the
 bus when there is no valid application or when a host calls it.
 
-A start of the application takes longer with it: the check of the application, estimated at one to two seconds and not
-yet measured, and 300 ms in which the bootloader listens for a call.
+A start of the application takes longer with it: the check of the application, and 300 ms in which the bootloader
+listens for a call. From a reset until the application answers on USB it takes 2.3 s (measured on one board).
 
 The images are not signed, so anyone on the bus can install firmware.
 

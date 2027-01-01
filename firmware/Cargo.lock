@@ -358,8 +358,8 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "chunky"
-version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+version = "0.13.1"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#b41768e0e8f7423b927f36f7cc3fceb1b68d5bd6"
 dependencies = [
  "chunky_format",
  "embedded-storage",
@@ -369,16 +369,16 @@ dependencies = [
 
 [[package]]
 name = "chunky_format"
-version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+version = "0.13.1"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#b41768e0e8f7423b927f36f7cc3fceb1b68d5bd6"
 dependencies = [
  "shrink_wrap",
 ]
 
 [[package]]
 name = "chunky_swap"
-version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+version = "0.13.1"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#b41768e0e8f7423b927f36f7cc3fceb1b68d5bd6"
 dependencies = [
  "chunky",
  "embassy-boot",
@@ -387,8 +387,8 @@ dependencies = [
 
 [[package]]
 name = "chunky_ww"
-version = "0.13.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+version = "0.13.1"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#b41768e0e8f7423b927f36f7cc3fceb1b68d5bd6"
 dependencies = [
  "chunky",
  "embedded-storage",
@@ -1601,7 +1601,7 @@ dependencies = [
 [[package]]
 name = "shrink_wrap"
 version = "0.2.0"
-source = "git+https://github.com/romixlab/shrink_wrap#8c9e7c31f875b88a1a2054a9c52a9a67cb760215"
+source = "git+https://github.com/romixlab/shrink_wrap#d9ce54fe101a14c1e717033407df3e8cf9e9afab"
 dependencies = [
  "defmt 1.2.0",
  "either",
@@ -1613,7 +1613,7 @@ dependencies = [
 [[package]]
 name = "shrink_wrap_derive"
 version = "0.2.0"
-source = "git+https://github.com/romixlab/shrink_wrap#8c9e7c31f875b88a1a2054a9c52a9a67cb760215"
+source = "git+https://github.com/romixlab/shrink_wrap#d9ce54fe101a14c1e717033407df3e8cf9e9afab"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",

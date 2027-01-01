@@ -32,8 +32,8 @@ This is the layout `stm32g0b1ce` of [chunky](https://github.com/romixlab/chunky_
 2. It checks the slot that runs against the hashes in the image.
 3. It starts the application, and the independent watchdog with a period of about 8 s.
 
-A swap takes about 10 s, and 18 s at most. This is an estimate from the datasheet and has not been measured on a
-board.
+An update takes the board away for about 15 s, the checks and the swap together (measured on one board). A start
+without a swap takes 2 s until the board answers on USB.
 
 | Case | Result |
 |---|---|
