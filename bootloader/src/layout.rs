@@ -18,6 +18,10 @@ pub(crate) const APP_CODE_END: u32 = FLASH_START + STM32G0B1CE_IN_PLACE_LAYOUT.c
 pub(crate) struct SlotAndRecord;
 
 impl Writable for SlotAndRecord {
+    #[expect(
+        clippy::single_range_in_vec_init,
+        reason = "a list of ranges, with one in it"
+    )]
     const RANGES: &'static [Range<u32>] = &[WRITABLE_START..WRITABLE_END];
 }
 
