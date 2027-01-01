@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.11] - 2027-01-01
+
 ### Added
 
 - Swap bootloader in `swap_bootloader/`: two slots, an image on trial, the old one back unless it confirms (FW-105).
