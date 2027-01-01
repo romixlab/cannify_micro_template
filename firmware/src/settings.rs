@@ -15,18 +15,26 @@
 //! Code running from bank 1 keeps running while bank 2 erases; code placed in bank 2 (an image above half the
 //! flash) stalls like on a single-bank part.
 
-use cannify_micro_board::flash::{ChipFlash, FlashError as ChipError, Writable};
+use cannify_micro_board::flash::FlashError as ChipError;
+#[cfg(not(feature = "swap"))]
+use cannify_micro_board::flash::{ChipFlash, Writable};
 use cannify_micro_board::settings::{self, BoardSettings, DeviceSettings};
 use defmt::{error, info};
 use embassy_time::Instant;
 use ww_settings::Persisted;
 
 /// The flash, with nothing but the settings writable
+#[cfg(not(feature = "swap"))]
 type Flash = ChipFlash<SettingsOnly>;
+/// The flash, shared with the slots of the update (src/update.rs)
+#[cfg(feature = "swap")]
+type Flash = crate::update::SharedFlash;
 
 /// What this firmware may erase and write
+#[cfg(not(feature = "swap"))]
 pub struct SettingsOnly;
 
+#[cfg(not(feature = "swap"))]
 impl Writable for SettingsOnly {
     const RANGES: &'static [core::ops::Range<u32>] = &[settings::FLASH_RANGE];
 }

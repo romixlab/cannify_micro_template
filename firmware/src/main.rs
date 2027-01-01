@@ -1,11 +1,17 @@
 #![no_std]
 #![no_main]
 
-// behind the CAN bootloader, `boot` is another module with the same three calls
+#[cfg(all(feature = "bootloader", feature = "swap"))]
+compile_error!("choose one of the features `bootloader` and `swap`");
+
+// behind a bootloader, `boot` is another module with the same three calls
 #[cfg_attr(feature = "bootloader", path = "boot_behind.rs")]
+#[cfg_attr(feature = "swap", path = "boot_swap.rs")]
 mod boot;
 mod can;
 mod chorus;
+#[cfg(any(feature = "bootloader", feature = "swap"))]
+mod health;
 mod last_reset;
 mod led;
 mod log;
@@ -13,6 +19,8 @@ mod pins;
 mod reboot;
 mod settings;
 mod sync;
+#[cfg(feature = "swap")]
+mod update;
 mod ww;
 
 use cnt::cnt; // cnt::bkp_cnt! for counters in backup registers
@@ -27,7 +35,7 @@ use embassy_time::Timer;
 #[embassy_executor::main]
 async fn main(spawner: embassy_executor::Spawner) {
     // First: may reset once (after the ROM bootloader's jump) or jump into the ROM bootloader (src/boot.rs); behind
-    // the CAN bootloader, src/boot_behind.rs
+    // a bootloader, src/boot_behind.rs or src/boot_swap.rs
     let early = boot::early();
     // RTT channel: the log's tee (src/log.rs)
     log::init_rtt();
@@ -46,7 +54,10 @@ async fn main(spawner: embassy_executor::Spawner) {
     clock::enable_backup_registers(); // for cnt's backup counters and the boot word
     boot::after_init(spawner, &early); // the boot word again, the rescue after a boot loop, the reboot task
 
+    #[cfg(not(feature = "swap"))]
     let flash = cannify_micro_board::flash::ChipFlash::new(p.FLASH);
+    #[cfg(feature = "swap")]
+    let (flash, update) = update::start(p.FLASH); // the slots and the settings share the flash (src/update.rs)
     let settings = settings::SettingsStore::load(flash).await;
     info!("label: {}", settings.get().label);
 
@@ -60,7 +71,15 @@ async fn main(spawner: embassy_executor::Spawner) {
     // every free pin, for `pins` (src/pins.rs): take a pin out of its list there to use it here
     let pins = pins::Pins::new(pins::take!(p));
 
-    let state = ww::ServerState::new(last_reset, settings, pins, led_mode).await;
+    let state = ww::ServerState::new(
+        last_reset,
+        settings,
+        pins,
+        led_mode,
+        #[cfg(feature = "swap")]
+        update,
+    )
+    .await;
     let driver = ww::usb_driver(p.USB, p.PA12, p.PA11);
     let can = can::CanPeripherals {
         pins: CanPins {

@@ -31,11 +31,19 @@ use ww_device::{EmbassyClock, Server};
 use crate::chorus;
 
 /// The longest message over CAN, a slot of the assembly buffer per priority class.
+#[cfg(not(feature = "swap"))]
 const MAX_MESSAGE_LEN: usize = 512;
+/// With room for a step of an update.
+#[cfg(feature = "swap")]
+const MAX_MESSAGE_LEN: usize = crate::update::MESSAGE_LEN_MAX;
 /// Hosts served at once over CAN, a session each.
 const HOSTS: usize = 2;
 /// Received frames the board keeps until its server reads them: 4 messages of 100 bytes.
+#[cfg(not(feature = "swap"))]
 const RX_FRAMES: usize = 64;
+/// More than a step of an update, which arrives while the one before it is written.
+#[cfg(feature = "swap")]
+const RX_FRAMES: usize = 256;
 
 /// The CAN server's buffers, in place in a static.
 struct Buffers {

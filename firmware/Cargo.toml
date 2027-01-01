@@ -9,6 +9,9 @@ edition = "2024"
 [features]
 # Linked and run behind the CAN bootloader of bootloader/ (memory-bootloader.x, src/boot_behind.rs); `just app-image`
 bootloader = ["dep:cannify_micro_boot"]
+# Linked and run behind the swap bootloader of swap_bootloader/ (memory-swap.x, src/boot_swap.rs): receives its own
+# updates over USB and CAN while it runs (src/update.rs); `just swap-image`. Not together with `bootloader`
+swap = ["dep:cannify_micro_boot", "cannify_micro_boot/swap", "dep:chunky", "dep:chunky_swap", "dep:chunky_ww", "dep:embedded-storage", "dep:sha2"]
 
 [dependencies]
 defmt = "1.1"
@@ -49,6 +52,13 @@ cannify_micro_api = { path = "../cannify_micro_api", features = ["defmt"] }
 cannify_micro_board = { path = "../cannify_micro_board", features = ["defmt"] }
 # what the bootloader and the application behind it agree on
 cannify_micro_boot = { path = "../cannify_micro_boot", features = ["app"], optional = true }
+# the update that the application receives (feature `swap`): the update node, the swap state, the flash traits
+chunky = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["series-stm32g0", "unsigned", "ww-ecc-flash"], optional = true }
+chunky_swap = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["unsigned"], optional = true }
+chunky_ww = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["unsigned"], optional = true }
+embedded-storage = { version = "0.3.1", optional = true }
+# not used here: chooses the compact SHA-256 for chunky, 1.8 KB less flash
+sha2 = { version = "0.10", default-features = false, features = ["force-soft-compact"], optional = true }
 # the bus API (src/chorus.rs): the roles and groups of the boards on one CAN bus
 cannify_micro_bus_api = { path = "../cannify_micro_bus_api" }
 wire_weaver = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["defmt"] }

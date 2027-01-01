@@ -9,6 +9,8 @@
 
 mod clock;
 mod device;
+#[cfg(feature = "swap")]
+mod dfu;
 mod leds;
 
 use cnt::cnt;
@@ -38,7 +40,11 @@ pub enum Medium {
 type Context<'c, O> = wire_weaver::Context<'c, O, Medium>;
 
 /// Longest WireWeaver message the device accepts and can reply with (reported to the host)
+#[cfg(not(feature = "swap"))]
 const MAX_MESSAGE_LEN: usize = 1024;
+/// With room for a step of an update ([`crate::update::MESSAGE_LEN_MAX`])
+#[cfg(feature = "swap")]
+const MAX_MESSAGE_LEN: usize = crate::update::MESSAGE_LEN_MAX;
 
 /// Biggest item of a reliable stream: `device.log.frames`' `DefmtFrames` (512 B of frames and its length).
 const STREAM_BUF_LEN: usize = ww_log::MAX_FRAMES_LEN.get() as usize + 16;
@@ -66,6 +72,9 @@ pub struct ServerState {
     /// `clock`: the sync line's configuration (always `Off`) and whether `time_map` is subscribed; the shared clock
     /// itself is `crate::sync::SYNC`, read by the LED task too
     clock: clock::ClockState,
+    /// `device.boot` and `device.dfu`: the two slots and the update that arrives (src/update.rs)
+    #[cfg(feature = "swap")]
+    update: crate::update::Update,
 }
 
 /// The chip's unique id, read once
@@ -77,6 +86,7 @@ impl ServerState {
         settings: crate::settings::SettingsStore,
         pins: crate::pins::Pins,
         led_mode: crate::led::Mode,
+        #[cfg(feature = "swap")] update: crate::update::Update,
     ) -> Self {
         // the boot count in the high half: a session of this boot never takes a host's cursor of an earlier boot
         // for its own (the boot count restarts at a power-on, the log store is lost with it then)
@@ -97,6 +107,8 @@ impl ServerState {
             pins,
             leds: leds::LedsState::new(led_mode),
             clock: clock::ClockState::new(),
+            #[cfg(feature = "swap")]
+            update,
         }
     }
 
@@ -182,9 +194,9 @@ mod server_impl {
     wire_weaver::ww_codegen!(
         cannify_micro_api :: CannifyMicroApi for super::ServerState,
         server = true, no_alloc = true, use_async = true,
-        // handlers that await (flash writes, clock.steer's time_map point) are async, all others plain `fn`s: an
-        // `async fn` that never awaits still costs flash as a state of the dispatcher
-        handler_model = "device.label.*|device.settings.*|clock.steer=async, _=sync",
+        // handlers that await (flash writes, clock.steer's time_map point, events of an update) are async, all others
+        // plain `fn`s: an `async fn` that never awaits still costs flash as a state of the dispatcher
+        handler_model = "device.label.*|device.settings.*|clock.steer|device.dfu.stage.finish|device.dfu.bulk.plan=async, _=sync",
         method_model = "_=immediate",
         property_model = "_=get_set",
         introspect = "with_docs",
@@ -203,6 +215,8 @@ mod server_impl {
             "device.label.notes",
             "device.counters.watch",
         ],
+        // only the firmware with two slots receives an update while it runs (src/update.rs)
+        omit_if(not(feature = "swap")) = ["device.dfu.update"],
     );
 }
 
@@ -234,6 +248,9 @@ pub fn api_hash() -> &'static [u8] {
         RefVec::Buf { .. } => defmt::unreachable!("the generated hash is a constant"),
     }
 }
+
+#[cfg(feature = "swap")]
+pub use dfu::plan_item_len_max;
 
 /// This firmware's version, from its Cargo.toml.
 pub fn firmware_version() -> ww_version::Version<'static> {
@@ -366,9 +383,13 @@ async fn server_task(
             Either4::Third(()) => next_pump += crate::log::PUMP_PERIOD,
             Either4::Fourth(()) => state.settings.persist_if_due().await,
         }
-        // the watchdog of the CAN bootloader, fed by the loop that does the board's work
+        // the watchdog of the bootloader, fed by the loop that does the board's work
         #[cfg(feature = "bootloader")]
-        crate::boot::watch(usb.is_up());
+        crate::health::watch(usb.is_up());
+        #[cfg(feature = "swap")]
+        if crate::health::watch(usb.is_up()) {
+            state.update.confirm_once();
+        }
         crate::log::pump(&mut state.log_frames).await;
         if usb.is_up()
             && state

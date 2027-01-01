@@ -224,6 +224,9 @@ dependencies = [
  "cannify_micro_boot",
  "cannify_micro_bus_api",
  "canzone",
+ "chunky",
+ "chunky_swap",
+ "chunky_ww",
  "cnt",
  "cortex-m",
  "cortex-m-rt",
@@ -233,8 +236,10 @@ dependencies = [
  "embassy-stm32",
  "embassy-sync",
  "embassy-time",
+ "embedded-storage",
  "portable-atomic",
  "rtt-target",
+ "sha2 0.10.9",
  "static_cell",
  "wire_weaver",
  "wire_weaver_can_mcan",
@@ -265,7 +270,7 @@ dependencies = [
 
 [[package]]
 name = "cannify_micro_api"
-version = "0.3.6"
+version = "0.3.7"
 dependencies = [
  "defmt 1.2.0",
  "ww_api",
@@ -353,20 +358,43 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "chunky"
-version = "0.12.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#18dbf7425064916b0374b7bb30da19c07679b1e9"
+version = "0.13.0"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
 dependencies = [
  "chunky_format",
  "embedded-storage",
  "sha2 0.10.9",
+ "ww_ecc_flash",
 ]
 
 [[package]]
 name = "chunky_format"
-version = "0.12.0"
-source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#18dbf7425064916b0374b7bb30da19c07679b1e9"
+version = "0.13.0"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
 dependencies = [
  "shrink_wrap",
+]
+
+[[package]]
+name = "chunky_swap"
+version = "0.13.0"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+dependencies = [
+ "chunky",
+ "embassy-boot",
+ "embedded-storage",
+]
+
+[[package]]
+name = "chunky_ww"
+version = "0.13.0"
+source = "git+https://github.com/romixlab/chunky_mcu_updater?branch=next#a7194bace17cd6c4d87f480b7f36a9006b1aab96"
+dependencies = [
+ "chunky",
+ "embedded-storage",
+ "wire_weaver",
+ "ww_dfu",
+ "ww_si",
 ]
 
 [[package]]
@@ -663,6 +691,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9abf33c656a7256451ebb7d0082c5a471820c31269e49d807c538c252352186e"
 dependencies = [
  "stable_deref_trait",
+]
+
+[[package]]
+name = "embassy-boot"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73bfc955c9238df2ce9fecc6f18a64b13ecaa41a3cd42d940a09f304765d10db"
+dependencies = [
+ "digest 0.10.7",
+ "document-features",
+ "embassy-embedded-hal",
+ "embassy-sync",
+ "embedded-storage",
+ "embedded-storage-async",
+ "signature",
 ]
 
 [[package]]
@@ -1579,6 +1622,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "signature"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
+
+[[package]]
 name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1958,15 +2007,15 @@ dependencies = [
 
 [[package]]
 name = "windows-link"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
-
-[[package]]
-name = "windows-link"
 version = "0.101.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
 name = "windows-sys"
