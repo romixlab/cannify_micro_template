@@ -7,10 +7,6 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- CAN bootloader in `bootloader/`: verifies the application at every start and installs unsigned firmware over the bus (FW-103).
-- The bootloader takes 62 KB at most, checked by `just lint`; `just test-bootloader` checks its assembly routines (FW-103).
-- Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
-- `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
 - Swap bootloader in `swap_bootloader/`: two slots, an image on trial, the old one back unless it confirms (FW-105).
 - Feature `swap`: the running firmware receives its update over CAN or USB; `just swap-image`, `just flash-all-swap` (FW-106).
 - API 0.3.7: `device.dfu` serves `inventory`, `stage` and `bulk` in a firmware with two slots (API-86).
@@ -22,6 +18,19 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - A settings write waits until flash bank 2 has finished, not only bank 1 (FW-103).
+
+## [0.5.10] - 2027-01-01
+
+### Added
+
+- CAN bootloader in `bootloader/`: verifies the application at every start and installs unsigned firmware over the bus (FW-103).
+- The bootloader takes 62 KB at most, checked by `just lint`; `just test-bootloader` checks its assembly routines (FW-103).
+- Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
+- `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
+
+### Changed
+
+- Takes wire_weaver 0.33.3, canzone 0.7.0 and chunky 0.13.0, each from its main branch.
 
 ## [0.5.9] - 2027-01-01
 

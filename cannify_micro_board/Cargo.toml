@@ -23,7 +23,7 @@ defmt = { version = "1.1", optional = true }
 cortex-m = "0.7"
 embassy-stm32 = { version = "0.6.0", features = ["stm32g0b1ce", "unstable-pac"] }
 static_cell = "2.1"
-canzone = { version = "0.6.12", git = "https://github.com/romixlab/canzone", default-features = false, features = ["embassy", "g0", "rcc"] }
+canzone = { version = "0.7.0", git = "https://github.com/romixlab/canzone", default-features = false, features = ["embassy", "g0", "rcc"] }
 wire_weaver_can_mcan = { git = "https://github.com/vhrdtech/wire_weaver", features = ["g0"] }
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", features = ["embassy-time", "chorus"] }
 ww_chorus = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
