@@ -9,7 +9,10 @@
 
 #[cfg(feature = "app")]
 pub mod app;
+#[cfg(feature = "swap")]
+pub mod swap;
 
+pub use bedrock_rom_boot::g0::ROM_BOOTLOADER;
 pub use bedrock_rom_boot::{BOOT_LOOP_LIMIT, BootWord, Reboot};
 
 /// The product number an image must carry to be installed on this board.

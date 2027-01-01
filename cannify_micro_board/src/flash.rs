@@ -3,6 +3,7 @@
 //! embassy-stm32's driver is not used. On the STM32G0B1 it waits for BSY1 only, and BSY2 stands for bank 2. RM0444
 //! (3.7.5) says a write of FLASH_CR while CFGBSY is set causes a HardFault.
 
+use core::cell::RefCell;
 use core::marker::PhantomData;
 use core::ops::Range;
 
@@ -253,5 +254,50 @@ impl<F: NorFlash> NorFlash for Watched<F> {
     fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), F::Error> {
         watchdog::feed();
         self.0.write(offset, bytes)
+    }
+}
+
+/// A flash that several owners use in turn: each call borrows it for its own time.
+pub struct Shared<F: 'static>(&'static RefCell<F>);
+
+impl<F> Shared<F> {
+    /// One more handle on `flash`.
+    pub fn new(flash: &'static RefCell<F>) -> Self {
+        Self(flash)
+    }
+}
+
+impl<F> Clone for Shared<F> {
+    fn clone(&self) -> Self {
+        Self(self.0)
+    }
+}
+
+impl<F: ErrorType> ErrorType for Shared<F> {
+    type Error = F::Error;
+}
+
+impl<F: ReadNorFlash> ReadNorFlash for Shared<F> {
+    const READ_SIZE: usize = F::READ_SIZE;
+
+    fn read(&mut self, offset: u32, bytes: &mut [u8]) -> Result<(), F::Error> {
+        self.0.borrow_mut().read(offset, bytes)
+    }
+
+    fn capacity(&self) -> usize {
+        self.0.borrow().capacity()
+    }
+}
+
+impl<F: NorFlash> NorFlash for Shared<F> {
+    const WRITE_SIZE: usize = F::WRITE_SIZE;
+    const ERASE_SIZE: usize = F::ERASE_SIZE;
+
+    fn erase(&mut self, from: u32, to: u32) -> Result<(), F::Error> {
+        self.0.borrow_mut().erase(from, to)
+    }
+
+    fn write(&mut self, offset: u32, bytes: &[u8]) -> Result<(), F::Error> {
+        self.0.borrow_mut().write(offset, bytes)
     }
 }

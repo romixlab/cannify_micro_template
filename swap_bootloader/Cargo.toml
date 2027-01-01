@@ -1,0 +1,61 @@
+[package]
+name = "cannify_micro_swap_bootloader"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Swap bootloader of the B129A: exchanges the two slots page by page, runs the new firmware on trial and brings the old one back"
+publish = false
+
+# standalone crate, as firmware/: it builds for thumbv6m-none-eabi with its own Cargo.lock
+[workspace]
+
+[dependencies]
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
+cortex-m-rt = "0.7"
+portable-atomic = { version = "1.11", features = ["critical-section"] } # atomics for Cortex-M0(+)
+embassy-stm32 = { version = "0.6.0", features = ["stm32g0b1ce", "unstable-pac"] }
+embedded-storage = "0.3.1"
+static_cell = "2.1"
+# not used by name: `force-soft-compact` is for the hash of chunky, 1784 bytes less flash
+sha2 = { version = "0.10", default-features = false, features = ["force-soft-compact"] }
+# the two slots and the start decision, tested on a PC
+cannify_micro_boot = { path = "../cannify_micro_boot", features = ["swap"] }
+# the clock tree, the flash driver, the watchdog and the way into the application, shared with bootloader/ and firmware/
+cannify_micro_board = { path = "../cannify_micro_board" }
+# the swap, the trial, the way back and the version floor
+chunky = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["series-stm32g0", "unsigned", "ww-ecc-flash"] }
+chunky_swap = { git = "https://github.com/romixlab/chunky_mcu_updater", branch = "next", features = ["unsigned"] }
+ww_ecc_flash = { git = "https://github.com/vhrdtech/wire_weaver", features = ["stm32g0"] }
+
+[profile.dev]
+codegen-units = 1
+debug = 2
+debug-assertions = false # the dev build has to fit into memory.x as well
+incremental = false
+lto = "fat"
+opt-level = "z"
+overflow-checks = false
+
+[profile.release]
+codegen-units = 1
+debug = 2               # debug info does not end up in flash
+debug-assertions = false
+incremental = false
+lto = "fat"
+opt-level = "z"
+overflow-checks = false
+
+# Do not optimize build scripts / proc-macros: faster clean builds
+[profile.dev.build-override]
+codegen-units = 8
+debug = false
+debug-assertions = false
+opt-level = 0
+overflow-checks = false
+
+[profile.release.build-override]
+codegen-units = 8
+debug = false
+debug-assertions = false
+opt-level = 0
+overflow-checks = false

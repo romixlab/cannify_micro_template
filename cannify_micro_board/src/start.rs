@@ -6,7 +6,7 @@
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 
-use cannify_micro_boot::BootWord;
+use cannify_micro_boot::{BootWord, ROM_BOOTLOADER};
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
 
@@ -14,6 +14,8 @@ use crate::{clock, watchdog};
 
 /// The order to start the application, and its complement. RAM is random after a power-on.
 const ORDER: [u32; 2] = [0xB129_A60D, !0xB129_A60D];
+/// The order to start the STM32 ROM bootloader, and its complement.
+const ROM_ORDER: [u32; 2] = [0xB129_A307, !0xB129_A307];
 /// The backup register of the boot word, as `bedrock_rom_boot` has it for the STM32G0.
 const BOOT_WORD_REGISTER: usize = 4;
 
@@ -61,6 +63,29 @@ pub unsafe fn run_ordered_application(app_start: u32) {
         cortex_m::asm::dsb();
         cortex_m::asm::bootload(app_start as *const u32)
     }
+}
+
+/// Starts the STM32 ROM bootloader when the last run ordered it; returns otherwise. Call it before
+/// [`run_ordered_application`], which drops every order.
+pub fn run_ordered_rom() {
+    if START_ORDER.read() != ROM_ORDER || !RCC.csr().read().sftrstf() {
+        return;
+    }
+    START_ORDER.write([0; 2]);
+    let rom = ROM_BOOTLOADER;
+    // SAFETY: the vector table of the ROM, which sets up the rest. The chip is as after a reset: no clock, peripheral,
+    // interrupt or watchdog was set up in this run.
+    unsafe {
+        (*SCB::PTR).vtor.write(rom);
+        cortex_m::asm::dsb();
+        cortex_m::asm::bootload(rom as *const u32)
+    }
+}
+
+/// Resets into the STM32 ROM bootloader, which installs firmware over USB.
+pub fn order_rom() -> ! {
+    START_ORDER.write(ROM_ORDER);
+    reset()
 }
 
 /// Resets into the application. The slot has to be verified, and the boot word written.

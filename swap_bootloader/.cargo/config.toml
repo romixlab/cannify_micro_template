@@ -1,0 +1,10 @@
+[target.thumbv6m-none-eabi]
+# Only the ST-LINK on J2 (0483:374b), never another probe on the PC
+runner = "probe-rs run --chip STM32G0B1CE --probe 0483:374b"
+# Stack overflow protection: the stack goes below .data/.bss and overflows fault (cargo install flip-link)
+linker = "flip-link"
+# Functions with the same code are kept once
+rustflags = ["-C", "link-arg=--icf=all"]
+
+[build]
+target = "thumbv6m-none-eabi"
