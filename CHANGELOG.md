@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Short dips of the supply no longer count as crashes: three of them ended in the bootloader (FW-103, FW-105).
+
 ## [0.5.11] - 2027-01-01
 
 ### Added

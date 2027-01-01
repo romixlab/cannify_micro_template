@@ -6,7 +6,7 @@
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 
-use cannify_micro_boot::{BootWord, ROM_BOOTLOADER};
+use cannify_micro_boot::{BootWord, ROM_BOOTLOADER, word_found};
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
 
@@ -99,10 +99,14 @@ pub fn reset() -> ! {
     SCB::sys_reset()
 }
 
-/// The boot word. Read it before embassy's init, which can clear the backup registers with the clock of the RTC.
+/// The boot word, blank in the first run after a power-on. Read it before embassy's init, which can clear the backup
+/// registers with the clock of the RTC.
 pub fn read_word() -> BootWord {
     clock::enable_backup_registers();
-    BootWord::from_word(TAMP.bkpr(BOOT_WORD_REGISTER).read().bkp())
+    word_found(
+        TAMP.bkpr(BOOT_WORD_REGISTER).read().bkp(),
+        RCC.csr().read().0,
+    )
 }
 
 /// Writes the boot word.

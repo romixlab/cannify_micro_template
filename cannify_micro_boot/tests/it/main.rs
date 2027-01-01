@@ -5,7 +5,7 @@ mod swap;
 
 use cannify_micro_boot::{
     BOOT_LOOP_LIMIT, BootWord, Call, Decision, Image, Reason, Reboot, Vectors, decide, word_after,
-    word_released,
+    word_found, word_released,
 };
 
 /// The word after `starts` starts of the application that never became healthy.
@@ -24,6 +24,30 @@ fn words() -> impl Iterator<Item = BootWord> {
             unhealthy_boots,
         })
     })
+}
+
+/// The reset pin follows every reset (PINRSTF).
+const PIN: u32 = 1 << 26;
+const POWER: u32 = 1 << 27;
+const SOFTWARE: u32 = 1 << 28;
+const WATCHDOG: u32 = 1 << 29;
+
+#[test]
+fn losing_the_power_is_no_crash() {
+    for starts in 0..=BOOT_LOOP_LIMIT {
+        let kept = started(starts).word();
+        assert_eq!(word_found(kept, PIN | POWER), BootWord::default());
+    }
+}
+
+#[test]
+fn a_crash_after_a_power_on_counts() {
+    // nobody cleared the flags since the power came on
+    for cause in [SOFTWARE, WATCHDOG, SOFTWARE | WATCHDOG] {
+        let kept = started(BOOT_LOOP_LIMIT);
+        assert_eq!(word_found(kept.word(), PIN | POWER | cause), kept);
+        assert_eq!(word_found(kept.word(), PIN | cause), kept);
+    }
 }
 
 #[test]

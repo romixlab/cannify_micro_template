@@ -43,6 +43,23 @@ pub enum Call {
     NotHeard,
 }
 
+/// RCC_CSR of the STM32G0: the power came on (PWRRSTF).
+const POWER_ON: u32 = 1 << 27;
+/// RCC_CSR of the STM32G0: a reset by the option bytes, software, a watchdog or a low-power mode.
+const OTHER_RESET: u32 = 1 << 25 | 1 << 28 | 1 << 29 | 1 << 30 | 1 << 31;
+
+/// The boot word of this start, out of the backup register `raw` and the reset flags `rcc_csr`.
+///
+/// The register keeps its value over a dip of the supply that resets the chip, so the word of a run that lost its power
+/// is dropped here: that run did not crash. The flags add up until somebody clears them, so a power-on counts only while
+/// it is the only cause.
+pub const fn word_found(raw: u32, rcc_csr: u32) -> BootWord {
+    if rcc_csr & POWER_ON != 0 && rcc_csr & OTHER_RESET == 0 {
+        return BootWord::from_word(0);
+    }
+    BootWord::from_word(raw)
+}
+
 /// What a start does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decision {
