@@ -1,4 +1,4 @@
-//! The boot word, and the way into the application.
+//! The boot word, the fault record, and the way into the application.
 //!
 //! The application starts from a chip that is as after a reset: the bootloader leaves an order in RAM and resets, and
 //! [`run_ordered_application`] carries it out first thing, before any clock or peripheral is set up.
@@ -6,6 +6,7 @@
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 
+use cannify_micro_boot::fault::FaultRecord;
 use cannify_micro_boot::{BootWord, ROM_BOOTLOADER};
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
@@ -18,6 +19,8 @@ const ORDER: [u32; 2] = [0xB129_A60D, !0xB129_A60D];
 const ROM_ORDER: [u32; 2] = [0xB129_A307, !0xB129_A307];
 /// The backup register of the boot word, as `bedrock_rom_boot` has it for the STM32G0.
 const BOOT_WORD_REGISTER: usize = 4;
+/// The backup register of the fault record. The ones below it hold the firmware's counters (BKPSRAM in its memory.x).
+const FAULT_REGISTER: usize = 3;
 
 /// Two words of RAM that keep their value over a reset by software.
 #[repr(transparent)]
@@ -110,4 +113,17 @@ pub fn write_word(word: BootWord) {
     clock::enable_backup_registers();
     TAMP.bkpr(BOOT_WORD_REGISTER)
         .write(|w| w.set_bkp(word.word()));
+}
+
+/// Why an earlier start could not run the application. Read it before embassy's init, as the boot word.
+pub fn read_fault() -> Option<FaultRecord> {
+    clock::enable_backup_registers();
+    FaultRecord::from_word(TAMP.bkpr(FAULT_REGISTER).read().bkp())
+}
+
+/// Writes the fault record. `None` forgets it.
+pub fn write_fault(record: Option<FaultRecord>) {
+    clock::enable_backup_registers();
+    TAMP.bkpr(FAULT_REGISTER)
+        .write(|w| w.set_bkp(record.map_or(0, FaultRecord::word)));
 }

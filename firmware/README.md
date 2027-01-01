@@ -35,7 +35,7 @@ See `memory-standalone.x`. Summary:
 | FLASH | 0x08000000 | 504K | Application |
 | SETTINGS | 0x0807E000 | 8K | ww_settings store, 4 erase pages (the end of BANK_2: erases don't stall code running from bank 1) |
 | SRAM (ref) | 0x20000000 | 144K | Main RAM (also exported as RAM) |
-| BKPSRAM | 0x4000B100 | 0x10 | TAMP_BKP0R..3R, retained across resets (not power loss without VBAT); cnt.x places the BKP counters here. TAMP_BKP4R (0x4000B110) is the boot word of bedrock_rom_boot (src/boot.rs), not cnt's |
+| BKPSRAM | 0x4000B100 | 0x10 | TAMP_BKP0R..3R, retained across resets (not power loss without VBAT); cnt.x places the BKP counters here. TAMP_BKP4R (0x4000B110) is the boot word of bedrock_rom_boot (src/boot.rs), not cnt's. The counters take BKP0R..2R: behind the swap bootloader BKP3R (0x4000B10C) is its fault record (`memory-swap.x`) |
 
 ## MCU
 

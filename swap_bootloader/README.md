@@ -40,9 +40,30 @@ without a swap takes 2 s until the board answers on USB.
 | The new image confirms | It stays. |
 | The new image resets, hangs, or loses power before it confirms | The next start brings the old image back. |
 | The running image was confirmed, and then starts three times without becoming healthy | The STM32 ROM bootloader starts, which installs firmware over USB. |
-| No slot holds an image that can start | The STM32 ROM bootloader starts. |
+| A check finds no image that can start, or the flash reports an error | The chip resets and the bootloader checks again. |
+| Three checks in a row fail | The STM32 ROM bootloader starts. |
 
-A power cycle clears the count of starts.
+A power cycle clears both counts.
+
+## Why the application did not start
+
+The bootloader writes the reason into the backup register `TAMP_BKP3R`, at address `0x4000B10C`. A reset keeps it, also
+the one into the STM32 ROM bootloader. A power loss clears it.
+
+- **With a running application:** `cannify last-reset` shows it as the message, for example `bootloader: flash error at
+  0x04000, went to the ROM bootloader`. `cannify last-reset --clear` forgets it.
+- **With a probe:** read the word at `0x4000B10C`. It reads as 0 while the clock of the register is off. To turn the
+  clock on, set bit 10 (`RTCAPBEN`) of `RCC_APBENR1` at `0x4002103C` and keep its other bits.
+
+| Bits | Meaning |
+|---|---|
+| 31 to 20 | `0xB12`. With any other value the register holds no reason. |
+| 19 and 18 | 0: a part of the image cannot be read. 1: the image was refused. 2: the flash reported an error. 3: a confirmed image never became healthy. |
+| 17 and 16 | 0: a later check passed. 1 or 2: so many checks in a row failed. 3: the STM32 ROM bootloader was started. |
+| 15 to 0 | For 0 and 2, the offset in the flash divided by 8. For 1, the number of the refusal: 1 no sealed image, 2 unknown descriptor format, 3 reserved bytes set, 4 another product, 5 another layout, 6 wrong length, 7 wrong kind of seal, 8 broken seal, 9 below the version floor, 10 hash mismatch, 11 linked for another address. |
+
+Examples: `0xB1270001` is an empty board, `0xB12B0800` a flash error at `0x08004000`, and `0xB12F0000` an image that
+never became healthy. The word is defined in `cannify_micro_boot/src/fault.rs`.
 
 ## What the application has to do
 
@@ -51,6 +72,7 @@ A power cycle clears the count of starts.
 | Address | Link the program at `0x08005800`, as `firmware/memory-swap.x` does. |
 | Watchdog | It cannot be stopped. Feed it. |
 | Boot word | Register `TAMP_BKP4R` holds the `BootWord` of `cannify_micro_boot`. Write it back with `healthy()` once the application works. |
+| Fault record | Register `TAMP_BKP3R` holds why an earlier start failed. Keep counters and other data out of it. |
 | Trial | Confirm the image once it is healthy (`firmware/src/update.rs`). |
 | RAM | The bootloader uses the lower 64 KB. Data that the application keeps over a reset belongs in the upper 80 KB. |
 

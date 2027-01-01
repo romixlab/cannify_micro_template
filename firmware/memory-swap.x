@@ -19,8 +19,9 @@ MEMORY
 
   RAM : ORIGIN = 0x20000000, LENGTH = 144K
 
-  /* TAMP_BKP0R..3R for the BKP counters; TAMP_BKP4R is the boot word, shared with the bootloader */
-  BKPSRAM : ORIGIN = 0x4000B100, LENGTH = 0x10
+  /* TAMP_BKP0R..2R for the BKP counters. The bootloader shares the other two: TAMP_BKP3R is its fault record
+     (cannify_micro_boot/src/fault.rs), TAMP_BKP4R the boot word */
+  BKPSRAM : ORIGIN = 0x4000B100, LENGTH = 0xC
 }
 
 /* SETTINGS: offsets from the start of the flash, not of FLASH, which starts behind the bootloader here */
