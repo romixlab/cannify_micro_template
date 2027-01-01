@@ -54,7 +54,7 @@ const STREAM_BUDGET: usize = 2048;
 /// Everything the API implementation needs: peripherals, drivers, state.
 pub struct ServerState {
     /// Reset cause and crash record read at boot (src/last_reset.rs)
-    last_reset: bedrock_crash::Snapshot,
+    last_reset: crate::last_reset::LastReset,
     /// Settings in flash (src/settings.rs): `device.label`, `device.settings`
     settings: crate::settings::SettingsStore,
     /// `device.log.frames`: the defmt log (src/log.rs)
@@ -82,7 +82,7 @@ static UID: StaticCell<[u8; 12]> = StaticCell::new();
 
 impl ServerState {
     pub async fn new(
-        last_reset: bedrock_crash::Snapshot,
+        last_reset: crate::last_reset::LastReset,
         settings: crate::settings::SettingsStore,
         pins: crate::pins::Pins,
         led_mode: crate::led::Mode,
@@ -90,7 +90,7 @@ impl ServerState {
     ) -> Self {
         // the boot count in the high half: a session of this boot never takes a host's cursor of an earlier boot
         // for its own (the boot count restarts at a power-on, the log store is lost with it then)
-        let stream_sessions = last_reset.view().boot_count << 16 | 1;
+        let stream_sessions = last_reset.boot_count() << 16 | 1;
         ServerState {
             last_reset,
             settings,

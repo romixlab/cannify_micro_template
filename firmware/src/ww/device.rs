@@ -45,7 +45,7 @@ impl ServerState {
         &mut self,
         _cx: &mut Context<'_, impl EventOut>,
     ) -> RpcResult<()> {
-        bedrock_crash::clear(&mut self.last_reset);
+        self.last_reset.clear();
         Ready(())
     }
 }
