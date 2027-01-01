@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
 - The bootloader takes 62 KB at most, checked by `just lint`; `just test-bootloader` checks its assembly routines (FW-103).
 - Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
 - `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
+- Swap bootloader in `swap_bootloader/`: two slots, an image on trial, the old one back unless it confirms (FW-105).
+- Feature `swap`: the running firmware receives its update over CAN or USB; `just swap-image`, `just flash-all-swap` (FW-106).
+- API 0.3.7: `device.dfu` serves `inventory`, `stage` and `bulk` in a firmware with two slots (API-86).
 
 ### Changed
 

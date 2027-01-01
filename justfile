@@ -14,6 +14,10 @@ fw_elf_dir := "target/thumbv6m-none-eabi"
 # the firmware behind the CAN bootloader builds into a directory of its own, so it never passes for the other one
 app_elf := "firmware/target/behind-bootloader/thumbv6m-none-eabi/release/cannify_micro"
 app_image := "firmware/target/behind-bootloader/cannify_micro.app.bin"
+# the firmware for two slots, behind the swap bootloader
+swap_elf := "firmware/target/behind-swap/thumbv6m-none-eabi/release/cannify_micro"
+swap_image := "firmware/target/behind-swap/cannify_micro.swap.bin"
+swap_boot_elf := "swap_bootloader/target/thumbv6m-none-eabi/release/cannify_micro_swap_bootloader"
 boot_elf := "bootloader/target/thumbv6m-none-eabi/release/cannify_micro_bootloader"
 # The probe every recipe uses: the ST-LINK on J2 (0483:374b), never another probe on the PC; with two
 # CANnify boards attached, CANNIFY_PROBE=SERIAL (`probe-rs list`) picks one, `cannify` takes the same variable
@@ -51,8 +55,8 @@ api-check:
 api-save:
     cargo test -p cannify_micro_api -p cannify_micro_bus_api -p cannify_micro_boot_api --test evolution --config "env.WW_API_SAVE.value='1'" -- --nocapture
 
-# Format check and clippy for the host workspace, the firmware and the bootloader; both release builds must fit
-lint: && bootloader
+# Format check and clippy for the host workspace, the firmware and the bootloaders; every release build must fit
+lint: && bootloader swap-bootloader
     cargo fmt --all --check
     cargo clippy --workspace --all-targets --locked -- -D warnings
     cd firmware && cargo fmt --all --check
@@ -60,16 +64,21 @@ lint: && bootloader
     cd firmware && cargo build --release --locked
     cd firmware && cargo clippy --bins --locked --features bootloader --target-dir target/behind-bootloader -- -D warnings
     cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
+    cd firmware && cargo clippy --bins --locked --features swap --target-dir target/behind-swap -- -D warnings
+    cd firmware && cargo build --release --locked --features swap --target-dir target/behind-swap
+    cd swap_bootloader && cargo fmt --all --check
+    cd swap_bootloader && cargo clippy --bins --locked -- -D warnings
     cd bootloader && cargo fmt --all --check
     cd bootloader && cargo clippy --bins --locked -- -D warnings
     cd bootloader/qemu && cargo fmt --all --check
     cd bootloader/qemu && cargo clippy --bins --locked -- -D warnings
 
-# Format the host workspace, the firmware and the bootloader
+# Format the host workspace, the firmware and the bootloaders
 fmt:
     cargo fmt --all
     cd firmware && cargo fmt --all
     cd bootloader && cargo fmt --all
+    cd swap_bootloader && cargo fmt --all
     cd bootloader/qemu && cargo fmt --all
 
 # Build, flash and run the dev firmware with its defmt log (probe-rs); Ctrl-C stops the log, the firmware keeps running.
@@ -94,8 +103,12 @@ build-fw:
 bootloader:
     cd bootloader && cargo build --release --locked
 
+# Build the release swap bootloader; the link fails above its 16 KB (swap_bootloader/memory.x)
+swap-bootloader:
+    cd swap_bootloader && cargo build --release --locked
+
 # Flash the release firmware through the probe and reset the board; its ELF goes into the ELF directory (cnt elf add).
-# It starts at 0x08000000, so it replaces a CAN bootloader (`just flash-all` keeps one)
+# It starts at 0x08000000, so it replaces a bootloader (`just flash-all` or `just flash-all-swap` keep one)
 flash: build-fw
     cnt elf add {{fw_dir}}/release/cannify_micro
     probe-rs download --chip {{chip}} --probe {{probe}} {{fw_dir}}/release/cannify_micro
@@ -106,12 +119,26 @@ flash: build-fw
 app-image:
     cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
     cnt elf add {{app_elf}}
-    cargo run --locked -p cannify_micro_image -- {{app_elf}} firmware/Cargo.toml {{app_image}}
+    cargo run --locked -p cannify_micro_image -- in-place {{app_elf}} firmware/Cargo.toml {{app_image}}
 
 # Put the CAN bootloader and the sealed firmware on a board through the probe and reset it; the settings stay
 flash-all: bootloader app-image
     probe-rs download --chip {{chip}} --probe {{probe}} {{boot_elf}}
     probe-rs download --chip {{chip}} --probe {{probe}} --binary-format bin --base-address 0x08010000 {{app_image}}
+    probe-rs reset --chip {{chip}} --probe {{probe}}
+
+# Build the release firmware for two slots, behind the swap bootloader (0x08005800), and seal it into the image of the
+# whole slot; the link fails when it does not fit into 234 KB
+swap-image:
+    cd firmware && cargo build --release --locked --features swap --target-dir target/behind-swap
+    cnt elf add {{swap_elf}}
+    cargo run --locked -p cannify_micro_image -- swap {{swap_elf}} firmware/Cargo.toml {{swap_image}}
+
+# Put the swap bootloader and the sealed firmware for two slots on a board through the probe and reset it; the settings
+# stay, the swap state and the version floor start new
+flash-all-swap: swap-bootloader swap-image
+    probe-rs download --chip {{chip}} --probe {{probe}} {{swap_boot_elf}}
+    probe-rs download --chip {{chip}} --probe {{probe}} --binary-format bin --base-address 0x08005800 {{swap_image}}
     probe-rs reset --chip {{chip}} --probe {{probe}}
 
 # Attach to the running dev firmware's defmt log without flashing (stop it before using `cannify`: one probe, one user)

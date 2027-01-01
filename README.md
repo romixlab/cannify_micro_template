@@ -20,9 +20,10 @@ carries its defmt log. `bedrock_fw.json` records the generator answers; see AGEN
 |---|---|
 | `cannify_micro_api/` | `#![no_std]` API crate: the `CannifyMicroApi` trait and its data types, shared by the firmware and every host |
 | `firmware/` | the firmware (embassy, defmt): `src/ww.rs` and `src/ww/device.rs` implement the API, `src/settings.rs` the settings store, `src/last_reset.rs` the crash record, `src/log.rs` the stored log, `src/boot.rs` the reboots into the ROM bootloader |
-| `cannify_micro_image/` | seals the firmware linked behind the CAN bootloader into the image it installs (`just app-image`) |
+| `cannify_micro_image/` | seals the firmware linked behind the CAN bootloader into the image it installs (`just app-image`), or the one for two slots (`just swap-image`) |
 | `cannify_micro_board/` | what the firmware and the bootloader share: clock tree, CAN controller, node id, and the settings record |
 | `bootloader/` | the CAN bootloader, see [its README](bootloader/README.md); `cannify_micro_boot/` holds its start decision, `cannify_micro_boot_api/` its API |
+| `swap_bootloader/` | the bootloader for two slots, see [its README](swap_bootloader/README.md) |
 | `cannify_micro_client/` | Rust client library: typed methods over the generated WireWeaver client |
 | `cannify_micro_cli/` | `cannify`, the command line over the library |
 | `cannify_micro_py/` | `cannify_micro`, the Python module over the library (PyO3, maturin) |
@@ -263,6 +264,23 @@ The firmware feeds the watchdog that the bootloader started, and marks its start
 acknowledges a frame or a USB host addresses the board. A board with neither is not marked: after three resets without
 a power cycle it stays in the bootloader.
 
+## Update while the firmware runs
+
+The [swap bootloader](swap_bootloader/README.md) keeps two images. The firmware receives an update over CAN or USB
+while it works, and after a reset the new image runs on trial: when it does not become healthy, the next start brings
+the old one back. Each image has 234 KB, code and constants together, where the CAN bootloader leaves 438 KB.
+
+The firmware is built for it with the cargo feature `swap`, off by default. The images are not signed.
+
+```sh
+just swap-image          # build that firmware and seal it with chunky
+just flash-all-swap      # put the swap bootloader and the sealed firmware on a board through the probe
+ww dfu flash firmware/target/behind-swap/cannify_micro.swap.bin   # later updates, over CAN or USB
+```
+
+The command needs a `ww-chunky` that knows the layout `stm32g0b1ce`. `cannify boot reboot --updater` goes to the STM32
+ROM bootloader over both links. A flash at `0x08000000` (`just flash` as well) replaces the swap bootloader.
+
 ## Python
 
 ```sh
@@ -341,8 +359,8 @@ removes the template's snapshot and saves the renamed crate's first one.
 ## Template upgrades
 
 `bedrock_fw.json` records the generator version and every answer; `AGENTS.md` has the upgrade procedure an agent
-follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the three
-`Cargo.lock` files (the root's, `firmware/Cargo.lock`, and `bootloader/Cargo.lock`).
+follows (regenerate, compare, apply what you approve). Dependencies come from git and are pinned by the four
+`Cargo.lock` files (the root's, `firmware/Cargo.lock`, `bootloader/Cargo.lock`, and `swap_bootloader/Cargo.lock`).
 
 ## Licence
 

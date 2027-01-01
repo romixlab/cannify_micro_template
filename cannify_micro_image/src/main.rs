@@ -1,23 +1,30 @@
-//! `cannify_micro_image ELF FIRMWARE_CARGO_TOML IMAGE`: seals the firmware linked behind the CAN bootloader
-//! (`just app-image`) into the image of the whole slot, unsigned, with the firmware's version.
+//! `cannify_micro_image LAYOUT ELF FIRMWARE_CARGO_TOML IMAGE`: seals the firmware into the image of its whole slot,
+//! unsigned, with the firmware's version. The layout is `in-place` behind the CAN bootloader (`just app-image`), or
+//! `swap` behind the swap bootloader (`just swap-image`).
 
 use anyhow::{Context as _, Result, bail};
-use cannify_micro_boot::PRODUCT_ID;
+use cannify_micro_boot::{PRODUCT_ID, swap};
+use chunky::FlashGeometry;
 use chunky::chips::STM32G0B1CE_IN_PLACE;
 use chunky_server::{ImageMeta, Signer, build_image, payload_from_elf};
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let (Some(elf), Some(manifest), Some(out), None) =
-        (args.next(), args.next(), args.next(), args.next())
-    else {
-        bail!("usage: cannify_micro_image ELF FIRMWARE_CARGO_TOML IMAGE")
+    let (Some(layout), Some(elf), Some(manifest), Some(out), None) = (
+        args.next(),
+        args.next(),
+        args.next(),
+        args.next(),
+        args.next(),
+    ) else {
+        bail!("usage: cannify_micro_image in-place|swap ELF FIRMWARE_CARGO_TOML IMAGE")
     };
+    let geometry = geometry(layout.to_str().context("the layout is not UTF-8")?)?;
     let manifest =
         std::fs::read_to_string(&manifest).context("reading the firmware's Cargo.toml")?;
     let version = package_version(&manifest)?;
     let elf = std::fs::read(&elf).context("reading the ELF")?;
-    let image = seal(&elf, version)?;
+    let image = seal(&elf, geometry, version)?;
     let out = std::path::PathBuf::from(out);
     std::fs::write(&out, &image).context("writing the image")?;
     println!(
@@ -28,21 +35,25 @@ fn main() -> Result<()> {
     Ok(())
 }
 
+/// The flash layout called `name` on the command line.
+fn geometry(name: &str) -> Result<&'static FlashGeometry> {
+    match name {
+        "in-place" => Ok(&STM32G0B1CE_IN_PLACE),
+        "swap" => Ok(&swap::GEOMETRY),
+        _ => bail!("layout {name}: not in-place or swap"),
+    }
+}
+
 /// The image of the slot with the loadable bytes of `elf`. Refused: an ELF linked for another address, or with code
 /// behind flash bank 1.
-fn seal(elf: &[u8], version: u32) -> Result<Vec<u8>> {
-    let payload = payload_from_elf(elf, &STM32G0B1CE_IN_PLACE)?;
+fn seal(elf: &[u8], geometry: &FlashGeometry, version: u32) -> Result<Vec<u8>> {
+    let payload = payload_from_elf(elf, geometry)?;
     let meta = ImageMeta {
         product_id: PRODUCT_ID,
         version,
         security_counter: 0,
     };
-    Ok(build_image(
-        &payload,
-        &STM32G0B1CE_IN_PLACE,
-        &meta,
-        &Signer::Unsigned,
-    )?)
+    Ok(build_image(&payload, geometry, &meta, &Signer::Unsigned)?)
 }
 
 /// The `version` of `[package]` in a Cargo.toml, packed as `ww` does: major << 16 | minor << 8 | patch.
@@ -87,6 +98,16 @@ mod tests {
 
     #[test]
     fn something_that_is_no_elf_is_not_sealed() {
-        assert!(seal(b"not an ELF", 1).is_err());
+        for layout in ["in-place", "swap"] {
+            assert!(seal(b"not an ELF", geometry(layout).unwrap(), 1).is_err());
+        }
+    }
+
+    #[test]
+    fn each_layout_has_a_geometry_of_its_own() {
+        let in_place = geometry("in-place").unwrap();
+        let swap = geometry("swap").unwrap();
+        assert_ne!(in_place.id(), swap.id());
+        assert!(geometry("bank").is_err());
     }
 }
