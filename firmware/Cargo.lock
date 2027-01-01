@@ -286,6 +286,7 @@ name = "cannify_micro_board"
 version = "0.1.0"
 dependencies = [
  "cannify_micro_api",
+ "cannify_micro_boot",
  "cannify_micro_bus_api",
  "canzone",
  "cortex-m",

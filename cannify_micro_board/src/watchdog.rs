@@ -9,7 +9,7 @@ use embassy_stm32::pac::iwdg::vals::{Key, Pr};
 const UPDATE_POLLS_MAX: u32 = 100_000;
 
 /// Starts the watchdog: 4096 steps of 32 kHz / 64, 8.2 s.
-pub(crate) fn start() {
+pub fn start() {
     IWDG.kr().write(|w| w.set_key(Key::START));
     IWDG.kr().write(|w| w.set_key(Key::ENABLE));
     IWDG.pr().write(|w| w.set_pr(Pr::DIVIDE_BY64));
@@ -25,6 +25,6 @@ pub(crate) fn start() {
 }
 
 /// Gives the program another 8 s.
-pub(crate) fn feed() {
+pub fn feed() {
     IWDG.kr().write(|w| w.set_key(Key::RESET));
 }

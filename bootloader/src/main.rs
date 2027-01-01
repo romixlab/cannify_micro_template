@@ -10,17 +10,15 @@ mod api;
 mod builtins;
 mod bus;
 mod critical;
-mod flash;
 mod layout;
-mod start;
 mod time;
-mod watchdog;
 
 use core::cell::RefCell;
 use core::panic::PanicInfo;
 
 use cannify_micro_board::can::CanPins;
-use cannify_micro_board::clock;
+use cannify_micro_board::flash::{ChipFlash, FLASH_START, Watched};
+use cannify_micro_board::{clock, start, watchdog};
 use cannify_micro_boot::{
     BootWord, Call, Decision, Image, PRODUCT, PRODUCT_ID, Reboot, Vectors, decide, word_after,
     word_released,
@@ -37,7 +35,6 @@ use ww_ecc_flash::EccSafeFlash;
 
 use api::{Backend, Flash, Leave, Partition, Update};
 use bus::{Address, CanBus};
-use flash::{ChipFlash, FLASH_START, Watched};
 use layout::{APP_CODE_END, APP_START, GEOMETRY};
 
 /// How long the bootloader listens for a call before it starts a verified application.

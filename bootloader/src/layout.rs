@@ -2,10 +2,9 @@
 
 use core::ops::Range;
 
+use cannify_micro_board::flash::{FLASH_START, PAGE_LEN, Writable};
 use chunky::FlashGeometry;
 use chunky::chips::{STM32G0B1CE_IN_PLACE, STM32G0B1CE_IN_PLACE_LAYOUT};
-
-use crate::flash::{FLASH_START, PAGE_LEN, Writable};
 
 /// The slot and the progress record.
 pub(crate) const GEOMETRY: FlashGeometry = STM32G0B1CE_IN_PLACE;

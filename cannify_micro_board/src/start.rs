@@ -6,12 +6,11 @@
 use core::cell::UnsafeCell;
 use core::mem::MaybeUninit;
 
-use cannify_micro_board::clock;
 use cannify_micro_boot::BootWord;
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
 
-use crate::watchdog;
+use crate::{clock, watchdog};
 
 /// The order to start the application, and its complement. RAM is random after a power-on.
 const ORDER: [u32; 2] = [0xB129_A60D, !0xB129_A60D];
@@ -48,7 +47,7 @@ static START_ORDER: Retained = Retained(UnsafeCell::new(MaybeUninit::uninit()));
 /// # Safety
 ///
 /// `app_start` is the vector table of the program that the bootloader verified before [`order_application`].
-pub(crate) unsafe fn run_ordered_application(app_start: u32) {
+pub unsafe fn run_ordered_application(app_start: u32) {
     let found = START_ORDER.read();
     START_ORDER.write([0; 2]);
     // only a reset by software leaves the order as it was written
@@ -65,24 +64,24 @@ pub(crate) unsafe fn run_ordered_application(app_start: u32) {
 }
 
 /// Resets into the application. The slot has to be verified, and the boot word written.
-pub(crate) fn order_application() -> ! {
+pub fn order_application() -> ! {
     START_ORDER.write(ORDER);
     reset()
 }
 
 /// Resets the chip.
-pub(crate) fn reset() -> ! {
+pub fn reset() -> ! {
     SCB::sys_reset()
 }
 
 /// The boot word. Read it before embassy's init, which can clear the backup registers with the clock of the RTC.
-pub(crate) fn read_word() -> BootWord {
+pub fn read_word() -> BootWord {
     clock::enable_backup_registers();
     BootWord::from_word(TAMP.bkpr(BOOT_WORD_REGISTER).read().bkp())
 }
 
 /// Writes the boot word.
-pub(crate) fn write_word(word: BootWord) {
+pub fn write_word(word: BootWord) {
     clock::enable_backup_registers();
     TAMP.bkpr(BOOT_WORD_REGISTER)
         .write(|w| w.set_bkp(word.word()));

@@ -15,11 +15,11 @@ use embedded_storage::nor_flash::{
 use crate::watchdog;
 
 /// Where the flash is mapped.
-pub(crate) const FLASH_START: u32 = 0x0800_0000;
+pub const FLASH_START: u32 = 0x0800_0000;
 /// Bytes of flash.
-pub(crate) const FLASH_LEN: u32 = 512 * 1024;
+pub const FLASH_LEN: u32 = 512 * 1024;
 /// An erase page.
-pub(crate) const PAGE_LEN: u32 = 2048;
+pub const PAGE_LEN: u32 = 2048;
 /// What is programmed at once.
 const DOUBLE_WORD_LEN: usize = 8;
 /// Pages of a flash bank.
@@ -32,26 +32,27 @@ const DONE_FLAG: u32 = 0x1;
 const KEYS: [u32; 2] = [0x4567_0123, 0xCDEF_89AB];
 
 /// The parts of the flash that a program may change.
-pub(crate) trait Writable {
+pub trait Writable {
     /// Offsets from the start of the flash. An erase or a write has to lie in one of them.
     const RANGES: &'static [Range<u32>];
 }
 
 /// The whole flash of the chip, offsets from its start, writable where `W` says so.
-pub(crate) struct ChipFlash<W> {
+pub struct ChipFlash<W> {
     _peripheral: Peri<'static, peripherals::FLASH>,
     _writable: PhantomData<W>,
 }
 
 /// Why a flash operation failed.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum FlashError {
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum FlashError {
     /// An erase or a write outside the writable ranges, or a read outside the flash.
     OutOfBounds,
     /// Not on a page or a double word.
     NotAligned,
     /// The controller reported these flags of FLASH_SR.
-    Controller(#[expect(dead_code, reason = "for a debugger")] u32),
+    Controller(u32),
 }
 
 impl NorFlashError for FlashError {
@@ -66,7 +67,7 @@ impl NorFlashError for FlashError {
 
 impl<W: Writable> ChipFlash<W> {
     /// Takes the flash.
-    pub(crate) fn new(peripheral: Peri<'static, peripherals::FLASH>) -> Self {
+    pub fn new(peripheral: Peri<'static, peripherals::FLASH>) -> Self {
         Self {
             _peripheral: peripheral,
             _writable: PhantomData,
@@ -221,7 +222,7 @@ impl<W: Writable> NorFlash for ChipFlash<W> {
 
 /// A flash that feeds the watchdog at every access: a check of the whole slot takes seconds, and each of its loops
 /// ends with the slot.
-pub(crate) struct Watched<F>(pub(crate) F);
+pub struct Watched<F>(pub F);
 
 impl<F: ErrorType> ErrorType for Watched<F> {
     type Error = F::Error;

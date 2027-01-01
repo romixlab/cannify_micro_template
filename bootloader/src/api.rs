@@ -3,6 +3,7 @@
 //! The handlers are not async and the flash is written in them: a host has one step in flight, and the others wait in
 //! the receive queue.
 
+use cannify_micro_board::flash::{ChipFlash, Watched};
 use chunky::Part;
 use chunky::in_place::InPlaceUpdater;
 use chunky_ww::ChunkyNode;
@@ -18,7 +19,6 @@ use ww_si::units::{Block, Byte, Chunk, Step};
 use ww_si::{Bytes, Count, Index};
 use ww_stream::sink::SinkCredit;
 
-use crate::flash::{ChipFlash, Watched};
 use crate::layout::SlotAndRecord;
 
 /// A partition of the flash `F`.
