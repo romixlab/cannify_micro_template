@@ -9,6 +9,7 @@
 
 #[cfg(feature = "app")]
 pub mod app;
+pub mod fault;
 #[cfg(feature = "swap")]
 pub mod swap;
 

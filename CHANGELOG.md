@@ -5,6 +5,18 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The swap bootloader stores why it did not start the application; `cannify last-reset` and a probe show it (FW-105).
+
+### Changed
+
+- The firmware has 3 words for backup counters instead of 4; the fourth register holds the bootloader's reason (FW-105).
+
+### Fixed
+
+- The swap bootloader goes to the ROM bootloader only after three failed checks in a row, not one (FW-105).
+
 ## [0.5.11] - 2027-01-01
 
 ### Added

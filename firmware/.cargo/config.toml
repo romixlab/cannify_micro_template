@@ -13,7 +13,9 @@ target = "thumbv6m-none-eabi"
 DEFMT_LOG = "debug,cannify_micro=debug"
 # DEFMT_RTT_BUFFER_SIZE = "4096" # larger buffer avoids losing output in bursts (init)
 CNT_RAM_BUFFER_SIZE_WORDS = "64"
-CNT_BKP_BUFFER_SIZE_WORDS = "4" # must fit into BKPSRAM in memory.x (the fifth register is the boot word, src/boot.rs)
+# The backup registers TAMP_BKP0R..2R. Behind the swap bootloader BKP3R is its fault record (memory-swap.x), and BKP4R is
+# the boot word in every layout. A firmware without the swap bootloader can take 4.
+CNT_BKP_BUFFER_SIZE_WORDS = "3"
 
 # [unstable]
 # build-std = ["core"]                              # smaller binaries (nightly + rust-src)

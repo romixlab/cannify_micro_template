@@ -7,8 +7,9 @@
 
 use chunky::FlashGeometry;
 use chunky::chips::{STM32G0B1CE, STM32G0B1CE_LAYOUT};
-use chunky::descriptor::DESCRIPTOR_LEN;
+use chunky::descriptor::{DESCRIPTOR_LEN, ImageError};
 
+use crate::fault::{FaultRecord, Outcome, Refusal, StartFault};
 use crate::{BOOT_LOOP_LIMIT, BootWord};
 
 /// Where the flash is mapped.
@@ -39,18 +40,15 @@ const _: () = {
     );
 };
 
-/// What `chunky_swap::boot` left in the slot that runs.
+/// The verified image in the slot that runs, as `chunky_swap::boot` left it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
-    /// A verified image that runs for the first time: the next reset brings the one before it back, unless the image
-    /// confirms itself.
+    /// It runs for the first time: the next reset brings the one before it back, unless the image confirms itself.
     Trial,
-    /// The verified image from before an update that did not confirm, brought back by this start.
+    /// The image from before an update that did not confirm, brought back by this start.
     BroughtBack,
-    /// A verified image that was confirmed in an earlier run.
+    /// It was confirmed in an earlier run.
     Settled,
-    /// No image that can start, and none to go back to.
-    Missing,
 }
 
 /// What a start does.
@@ -58,30 +56,113 @@ pub enum Slot {
 pub enum Decision {
     /// Start the application.
     Start,
+    /// Reset, and check the slot again.
+    CheckAgain,
     /// Go to the STM32 ROM bootloader, which installs firmware over USB.
     Rom,
 }
 
-/// What a start does by the boot word it found and the slot, and the boot word to write before.
+/// What a start does, and what it writes before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Next {
+    /// The boot word to write.
+    pub word: BootWord,
+    /// The fault record to write. `None` leaves the register as it is.
+    pub record: Option<FaultRecord>,
+    /// Where the start goes.
+    pub decision: Decision,
+}
+
+/// What a start does by the boot word and the fault record it found, and by its check of the slot.
+///
+/// One failed check proves nothing: the supply may have been low while the flash was read. The slot is given up only
+/// after [`BOOT_LOOP_LIMIT`] failed checks in a row, each after a reset.
 ///
 /// Every start of the application is counted, and the application clears the count once it is healthy. Another image
 /// than the last time starts with a count of its own. A confirmed image that never became healthy in
 /// [`BOOT_LOOP_LIMIT`] starts cannot go back: the other slot may hold half a download by then.
 ///
 /// A request for the ROM bootloader is not looked at here: it is carried out before the slots are.
-pub const fn decide(word: BootWord, slot: Slot) -> (BootWord, Decision) {
-    let starts = match slot {
-        Slot::Missing => return (BootWord::rescue(), Decision::Rom),
-        Slot::Trial | Slot::BroughtBack => 0,
-        Slot::Settled => word.unhealthy_boots,
+pub const fn decide(
+    word: BootWord,
+    record: Option<FaultRecord>,
+    checked: Result<Slot, StartFault>,
+) -> Next {
+    let starts = match checked {
+        Err(fault) => return check_failed(word, record, fault),
+        Ok(Slot::Trial | Slot::BroughtBack) => 0,
+        Ok(Slot::Settled) => word.unhealthy_boots,
     };
     if starts >= BOOT_LOOP_LIMIT {
-        return (BootWord::rescue(), Decision::Rom);
+        return give_up(StartFault::NeverHealthy);
     }
-    let word = BootWord {
-        rom_request: false,
-        unhealthy_boots: starts + 1,
-        ..word
+    Next {
+        word: BootWord {
+            rom_request: false,
+            unhealthy_boots: starts + 1,
+            ..word
+        },
+        // ends the row of failed checks, and keeps why they failed for the application's report
+        record: match record {
+            Some(FaultRecord {
+                fault,
+                outcome: Outcome::CheckAgain(_),
+            }) => Some(FaultRecord {
+                fault,
+                outcome: Outcome::Passed,
+            }),
+            _ => None,
+        },
+        decision: Decision::Start,
+    }
+}
+
+const fn check_failed(word: BootWord, record: Option<FaultRecord>, fault: StartFault) -> Next {
+    let failed = match record {
+        Some(FaultRecord {
+            outcome: Outcome::CheckAgain(before),
+            ..
+        }) => before.saturating_add(1),
+        _ => 1,
     };
-    (word, Decision::Start)
+    if failed >= BOOT_LOOP_LIMIT {
+        return give_up(fault);
+    }
+    Next {
+        word,
+        record: Some(FaultRecord {
+            fault,
+            outcome: Outcome::CheckAgain(failed),
+        }),
+        decision: Decision::CheckAgain,
+    }
+}
+
+const fn give_up(fault: StartFault) -> Next {
+    Next {
+        word: BootWord::rescue(),
+        record: Some(FaultRecord {
+            fault,
+            outcome: Outcome::Rom,
+        }),
+        decision: Decision::Rom,
+    }
+}
+
+/// The fault of a slot whose image was refused. `last_error` is the offset of the last flash error.
+pub const fn refused(reason: ImageError, last_error: u32) -> StartFault {
+    StartFault::Refused(match reason {
+        ImageError::Unreadable => return StartFault::Unreadable { offset: last_error },
+        ImageError::Flash => return StartFault::Flash { offset: last_error },
+        ImageError::BadMagic => Refusal::BadMagic,
+        ImageError::BadFormat => Refusal::BadFormat,
+        ImageError::Reserved => Refusal::Reserved,
+        ImageError::WrongProduct => Refusal::WrongProduct,
+        ImageError::GeometryMismatch => Refusal::GeometryMismatch,
+        ImageError::BadLength => Refusal::BadLength,
+        ImageError::WrongScheme => Refusal::WrongScheme,
+        ImageError::BadSignature => Refusal::BadSeal,
+        ImageError::RolledBack => Refusal::RolledBack,
+        ImageError::HashMismatch => Refusal::HashMismatch,
+    })
 }

@@ -1,6 +1,7 @@
 //! The start decision of the bootloader.
 
 mod app;
+mod fault;
 mod swap;
 
 use cannify_micro_boot::{
