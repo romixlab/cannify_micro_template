@@ -11,7 +11,6 @@ use cannify_micro_boot::BootWord;
 use cortex_m::peripheral::SCB;
 use embassy_stm32::pac::{RCC, TAMP};
 
-use crate::layout::APP_START;
 use crate::watchdog;
 
 /// The order to start the application, and its complement. RAM is random after a power-on.
@@ -43,8 +42,13 @@ impl Retained {
 #[unsafe(link_section = ".uninit.start_order")]
 static START_ORDER: Retained = Retained(UnsafeCell::new(MaybeUninit::uninit()));
 
-/// Starts the application when the last run of the bootloader ordered it; returns otherwise. Call it first in main.
-pub(crate) fn run_ordered_application() {
+/// Starts the application at `app_start` when the last run of the bootloader ordered it; returns otherwise. Call it
+/// first in main.
+///
+/// # Safety
+///
+/// `app_start` is the vector table of the program that the bootloader verified before [`order_application`].
+pub(crate) unsafe fn run_ordered_application(app_start: u32) {
     let found = START_ORDER.read();
     START_ORDER.write([0; 2]);
     // only a reset by software leaves the order as it was written
@@ -52,12 +56,11 @@ pub(crate) fn run_ordered_application() {
         return;
     }
     watchdog::start();
-    // SAFETY: the bootloader verified the whole slot and its vectors before it gave the order. No interrupt is on, and
-    // no peripheral but the watchdog is set up.
+    // SAFETY: the caller vouches for the vector table. No interrupt is on, and no peripheral but the watchdog is set up.
     unsafe {
-        (*SCB::PTR).vtor.write(APP_START);
+        (*SCB::PTR).vtor.write(app_start);
         cortex_m::asm::dsb();
-        cortex_m::asm::bootload(APP_START as *const u32)
+        cortex_m::asm::bootload(app_start as *const u32)
     }
 }
 

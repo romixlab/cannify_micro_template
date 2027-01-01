@@ -37,8 +37,8 @@ use ww_ecc_flash::EccSafeFlash;
 
 use api::{Backend, Flash, Leave, Partition, Update};
 use bus::{Address, CanBus};
-use flash::{ChipFlash, Watched};
-use layout::{APP_CODE_END, APP_START, FLASH_START, GEOMETRY};
+use flash::{ChipFlash, FLASH_START, Watched};
+use layout::{APP_CODE_END, APP_START, GEOMETRY};
 
 /// How long the bootloader listens for a call before it starts a verified application.
 const LISTEN: Duration = Duration::from_millis(300);
@@ -55,7 +55,8 @@ static NODE_BUFFER: ConstStaticCell<[u8; buf_len(&GEOMETRY)]> =
 #[entry]
 fn main() -> ! {
     // first: returns only when the last run did not order the application
-    start::run_ordered_application();
+    // SAFETY: an order is given only after the whole slot and its vectors were verified
+    unsafe { start::run_ordered_application(APP_START) };
     watchdog::start();
     // before embassy's init, which can clear the backup registers
     let word = start::read_word();
