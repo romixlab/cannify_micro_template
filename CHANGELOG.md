@@ -18,6 +18,7 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - A settings write waits until flash bank 2 has finished, not only bank 1 (FW-103).
+- The firmware and its images carry the version of the release; all of them said 0.1.0 (FW-104, FW-106).
 
 ## [0.5.10] - 2027-01-01
 

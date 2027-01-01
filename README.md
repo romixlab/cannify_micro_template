@@ -248,7 +248,7 @@ ww dfu flash firmware/target/behind-bootloader/cannify_micro.app.bin   # later u
 ```
 
 `ww dfu flash` comes from [chunky](https://github.com/romixlab/chunky_mcu_updater)'s `ww-chunky`; give `ww` the CAN
-link to the board as for any other command. The image carries the version of `firmware/Cargo.toml`.
+link to the board as for any other command. The image and the firmware carry the version of the release, the one in the root's `Cargo.toml`.
 
 Where `cannify boot reboot --updater` (`device.boot.reboot`) goes depends on the link it is asked over:
 

@@ -115,11 +115,11 @@ flash: build-fw
     probe-rs reset --chip {{chip}} --probe {{probe}}
 
 # Build the release firmware for its slot behind the CAN bootloader (0x08010000) and seal it with chunky into the image
-# of the whole slot: product 0x0B129001, unsigned, the version of firmware/Cargo.toml
+# of the whole slot: product 0x0B129001, unsigned, the version of the release (Cargo.toml)
 app-image:
     cd firmware && cargo build --release --locked --features bootloader --target-dir target/behind-bootloader
     cnt elf add {{app_elf}}
-    cargo run --locked -p cannify_micro_image -- in-place {{app_elf}} firmware/Cargo.toml {{app_image}}
+    cargo run --locked -p cannify_micro_image -- in-place {{app_elf}} {{app_image}}
 
 # Put the CAN bootloader and the sealed firmware on a board through the probe and reset it; the settings stay
 flash-all: bootloader app-image
@@ -132,7 +132,7 @@ flash-all: bootloader app-image
 swap-image:
     cd firmware && cargo build --release --locked --features swap --target-dir target/behind-swap
     cnt elf add {{swap_elf}}
-    cargo run --locked -p cannify_micro_image -- swap {{swap_elf}} firmware/Cargo.toml {{swap_image}}
+    cargo run --locked -p cannify_micro_image -- swap {{swap_elf}} {{swap_image}}
 
 # Put the swap bootloader and the sealed firmware for two slots on a board through the probe and reset it; the settings
 # stay, the swap state and the version floor start new

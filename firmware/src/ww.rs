@@ -252,7 +252,7 @@ pub fn api_hash() -> &'static [u8] {
 #[cfg(feature = "swap")]
 pub use dfu::plan_item_len_max;
 
-/// This firmware's version, from its Cargo.toml.
+/// This firmware's version: the release's (build.rs).
 pub fn firmware_version() -> ww_version::Version<'static> {
     <ServerState as server_impl::CannifyMicroApiConsts>::DEVICE_FIRMWARE_FIRMWARE.version
 }

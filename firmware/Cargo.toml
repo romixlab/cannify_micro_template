@@ -1,6 +1,6 @@
 [package]
 name = "cannify_micro"
-version = "0.1.0"
+version = "0.1.0" # not reported: the firmware has the version of the release, ../Cargo.toml (build.rs)
 edition = "2024"
 
 # standalone crate: keeps an enclosing Cargo workspace from claiming it
