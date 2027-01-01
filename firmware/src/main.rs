@@ -46,7 +46,8 @@ async fn main(spawner: embassy_executor::Spawner) {
     clock::enable_backup_registers(); // for cnt's backup counters and the boot word
     boot::after_init(spawner, &early); // the boot word again, the rescue after a boot loop, the reboot task
 
-    let settings = settings::SettingsStore::load(p.FLASH).await;
+    let flash = cannify_micro_board::flash::ChipFlash::new(p.FLASH);
+    let settings = settings::SettingsStore::load(flash).await;
     info!("label: {}", settings.get().label);
 
     // D14 breathes, or shines solid with led_at_boot (src/led.rs)

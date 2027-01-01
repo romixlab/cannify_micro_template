@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
 
 - The firmware closes its USB and CAN sessions before a requested reboot, so the host reconnects at once (FW-104).
 
+### Fixed
+
+- A settings write waits until flash bank 2 has finished, not only bank 1 (FW-103).
+
 ## [0.5.9] - 2027-01-01
 
 ### Changed
