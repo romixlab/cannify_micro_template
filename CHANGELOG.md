@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.12] - 2027-01-01
+
 ### Added
 
 - The swap bootloader stores why it did not start the application; `cannify last-reset` and a probe show it (FW-105).
