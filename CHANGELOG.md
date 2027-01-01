@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
 - Feature `bootloader` links the firmware behind the CAN bootloader; `just app-image`, `just flash-all` (FW-104).
 - `cannify_micro_boot_api`: the API of the bootloader, the update traits of `ww_dfu` (API-85).
 
+### Changed
+
+- Takes wire_weaver 0.33.3, canzone 0.7.0 and chunky 0.13.0, each from its main branch.
+
 ## [0.5.9] - 2027-01-01
 
 ### Changed
